@@ -1,0 +1,1753 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta name="theme-color" content="#1d4ed8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' https://overpass-api.de https://nominatim.openstreetmap.org; object-src 'none'; base-uri 'self'; form-action 'none';" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <title>VacinaPet Campo — Brasil (PWA Seguro)</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    html, body {
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #map {
+      height: 480px;
+      width: 100%;
+      z-index: 1;
+      background-color: #f3f4f6;
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.14) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+    .leaflet-container {
+      font-family: inherit;
+    }
+    .locality-label {
+      background: transparent;
+      border: none;
+      color: #1e293b;
+      font-weight: 600;
+      white-space: nowrap;
+      text-align: center;
+      pointer-events: auto;
+      line-height: 1.1;
+      text-shadow:
+        -1.5px -1.5px 0 rgba(255, 255, 255, 0.95),
+         1.5px -1.5px 0 rgba(255, 255, 255, 0.95),
+        -1.5px  1.5px 0 rgba(255, 255, 255, 0.95),
+         1.5px  1.5px 0 rgba(255, 255, 255, 0.95),
+         0px    0px   3px rgba(255, 255, 255, 0.95);
+    }
+    .locality-label-major {
+      color: #0f172a;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+    .locality-label-minor {
+      color: #334155;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+  <div class="max-w-5xl mx-auto p-3 sm:p-5 space-y-4">
+    <!-- Cabeçalho e contadores -->
+    <header class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 class="text-xl font-bold text-slate-900">VacinaPet Campo</h1>
+          <p class="text-xs text-slate-500"><span id="active-municipality-label">São José de Piranhas (PB)</span> — Offline-First (OpenStreetMap + GPS)</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span id="net-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">
+            Online
+          </span>
+          <span id="cache-badge" class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
+            Cache: verificando...
+          </span>
+          <span id="status-badge" class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
+            Pronto
+          </span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-3 sm:grid-cols-6 gap-2">
+        <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2 text-center">
+          <div id="count-houses" class="text-lg font-bold text-emerald-800">0</div>
+          <div class="text-[11px] text-emerald-700">Casas visitadas</div>
+        </div>
+        <div class="bg-sky-50 border border-sky-200 rounded-xl p-2 text-center">
+          <div id="count-dogs" class="text-lg font-bold text-sky-800">0</div>
+          <div class="text-[11px] text-sky-700">Cães vacinados</div>
+        </div>
+        <div class="bg-amber-50 border border-amber-200 rounded-xl p-2 text-center">
+          <div id="count-cats" class="text-lg font-bold text-amber-800">0</div>
+          <div class="text-[11px] text-amber-700">Gatos vacinados</div>
+        </div>
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-2 text-center">
+          <div id="stat-buildings" class="text-lg font-bold text-slate-800">0</div>
+          <div class="text-[11px] text-slate-600">Edifícios OSM</div>
+        </div>
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-2 text-center">
+          <div id="stat-roads" class="text-lg font-bold text-slate-800">0</div>
+          <div class="text-[11px] text-slate-600">Estradas OSM</div>
+        </div>
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-2 text-center">
+          <div id="stat-localities" class="text-lg font-bold text-slate-800">0</div>
+          <div class="text-[11px] text-slate-600">Localidades OSM</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Seletor de município (Brasil) -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-3 space-y-2">
+      <div class="flex flex-wrap gap-2 items-center">
+        <label for="input-municipality" class="text-xs font-semibold text-slate-700 whitespace-nowrap">Município (Brasil):</label>
+        <input id="input-municipality" type="text" value="São José de Piranhas, PB" placeholder="Ex.: Cajazeiras, PB ou Campinas, SP"
+          class="flex-1 min-w-[180px] px-3 py-1.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        <button id="btn-search-municipality" type="button"
+          class="px-3 py-1.5 text-sm font-semibold rounded-xl bg-slate-800 text-white hover:bg-slate-900 transition">
+          Buscar e baixar
+        </button>
+      </div>
+      <div id="municipality-results" class="hidden flex flex-wrap gap-1.5 pt-1"></div>
+    </section>
+
+    <!-- Barra de ferramentas -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-3 space-y-2.5">
+      <div class="flex flex-wrap gap-2 items-center">
+        <button id="btn-load-municipality" type="button"
+          class="px-3 py-2 text-sm font-semibold rounded-xl bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800 transition">
+          Baixar e salvar município (offline)
+        </button>
+        <button id="btn-load-viewport" type="button"
+          class="px-3 py-2 text-sm font-medium rounded-xl border border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100 transition">
+          Atualizar área visível
+        </button>
+        <button id="btn-gps" type="button"
+          class="px-3 py-2 text-sm font-medium rounded-xl bg-slate-800 text-white hover:bg-slate-900 transition">
+          Iniciar GPS
+        </button>
+        <button id="btn-add-mode" type="button"
+          class="px-3 py-2 text-sm font-medium rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 transition">
+          + Marcar casa manual
+        </button>
+        <button id="btn-multi-mode" type="button"
+          class="px-3 py-2 text-sm font-medium rounded-xl border border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-100 transition">
+          Seleção múltipla
+        </button>
+      </div>
+
+      <div class="flex flex-wrap gap-2 items-center justify-between pt-2 border-t border-slate-100">
+        <div class="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+          <label for="locality-select" class="text-xs font-semibold text-slate-600 whitespace-nowrap">Ir para localidade:</label>
+          <select id="locality-select"
+            class="text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 max-w-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="">Carregue o município para listar...</option>
+          </select>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5 text-[11px] text-slate-600">
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>Pendente</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-600"></span>Vacinada</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>Sem animal</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-600"></span>Recusou/Fechada</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-violet-600"></span>Não residencial</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Aviso inline -->
+    <div id="feedback-box" class="hidden rounded-xl border px-3.5 py-2.5 text-sm"></div>
+
+    <!-- Barra de ação em lote (seleção múltipla) -->
+    <div id="bulk-bar" class="hidden rounded-2xl border-2 border-indigo-500 bg-indigo-50 px-3.5 py-3 shadow-sm flex flex-wrap items-center justify-between gap-2">
+      <div class="text-sm font-semibold text-indigo-950">
+        <span id="bulk-count">0</span> selecionado(s)
+      </div>
+      <div class="flex flex-wrap gap-1.5">
+        <button type="button" data-bulk-status="non_residential"
+          class="bulk-apply-btn px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-700 transition">
+          Não residencial
+        </button>
+        <button type="button" data-bulk-status="unvisited"
+          class="bulk-apply-btn px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-600 text-white hover:bg-slate-700 transition">
+          Não visitada
+        </button>
+        <button type="button" data-bulk-status="no_animals"
+          class="bulk-apply-btn px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-amber-500 text-white hover:bg-amber-600 transition">
+          Sem animais
+        </button>
+        <button type="button" data-bulk-status="refused"
+          class="bulk-apply-btn px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-rose-600 text-white hover:bg-rose-700 transition">
+          Recusou / Fechada
+        </button>
+        <button type="button" id="btn-bulk-clear"
+          class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-indigo-300 bg-white text-indigo-900 hover:bg-indigo-100 transition">
+          Limpar
+        </button>
+      </div>
+    </div>
+
+    <!-- Mapa -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div id="map"></div>
+      <div class="px-3 py-2 bg-slate-50 border-t border-slate-200 text-xs text-slate-600 flex flex-wrap justify-between gap-2">
+        <span id="gps-track-info">Rota GPS salva: 0 pontos</span>
+        <span id="zoom-indicator">Zoom atual: 13</span>
+      </div>
+    </section>
+
+    <!-- Painel de registro da casa selecionada -->
+    <section id="record-panel" class="hidden bg-white rounded-2xl border-2 border-blue-500 shadow-md p-4 space-y-4">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h2 id="panel-title" class="text-base font-bold text-slate-900">Registro do imóvel</h2>
+          <p id="panel-subtitle" class="text-xs text-slate-500"></p>
+        </div>
+        <button id="btn-close-panel" type="button"
+          class="px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100">
+          Fechar
+        </button>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Situação da visita</label>
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2" id="status-buttons">
+          <button type="button" data-status="unvisited"
+            class="status-btn px-2.5 py-2 text-xs font-medium rounded-xl border border-slate-300 bg-white text-slate-700">
+            Não visitada
+          </button>
+          <button type="button" data-status="vaccinated"
+            class="status-btn px-2.5 py-2 text-xs font-medium rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800">
+            Vacinada
+          </button>
+          <button type="button" data-status="no_animals"
+            class="status-btn px-2.5 py-2 text-xs font-medium rounded-xl border border-amber-300 bg-amber-50 text-amber-800">
+            Sem animais
+          </button>
+          <button type="button" data-status="refused"
+            class="status-btn px-2.5 py-2 text-xs font-medium rounded-xl border border-rose-300 bg-rose-50 text-rose-800">
+            Recusou / Fechada
+          </button>
+          <button type="button" data-status="non_residential"
+            class="status-btn px-2.5 py-2 text-xs font-medium rounded-xl border border-violet-300 bg-violet-50 text-violet-800">
+            Não residencial
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div class="bg-sky-50 border border-sky-200 rounded-xl p-3">
+          <div class="text-xs font-semibold text-sky-900 mb-2 text-center">Cães vacinados</div>
+          <div class="flex items-center justify-center gap-3">
+            <button type="button" id="dog-minus"
+              class="w-9 h-9 rounded-full bg-white border border-sky-300 text-sky-800 font-bold text-lg hover:bg-sky-100">−</button>
+            <span id="dog-value" class="text-2xl font-bold text-sky-900 w-8 text-center">0</span>
+            <button type="button" id="dog-plus"
+              class="w-9 h-9 rounded-full bg-sky-600 text-white font-bold text-lg hover:bg-sky-700">+</button>
+          </div>
+        </div>
+
+        <div class="bg-amber-50 border border-amber-200 rounded-xl p-3">
+          <div class="text-xs font-semibold text-amber-900 mb-2 text-center">Gatos vacinados</div>
+          <div class="flex items-center justify-center gap-3">
+            <button type="button" id="cat-minus"
+              class="w-9 h-9 rounded-full bg-white border border-amber-300 text-amber-800 font-bold text-lg hover:bg-amber-100">−</button>
+            <span id="cat-value" class="text-2xl font-bold text-amber-900 w-8 text-center">0</span>
+            <button type="button" id="cat-plus"
+              class="w-9 h-9 rounded-full bg-amber-500 text-white font-bold text-lg hover:bg-amber-600">+</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label for="input-ref" class="block text-xs font-semibold text-slate-700 mb-1">Nome</label>
+          <input id="input-ref" type="text" placeholder="Nome do morador"
+            class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+        <div>
+          <label for="input-notes" class="block text-xs font-semibold text-slate-700 mb-1">Observação (opcional)</label>
+          <input id="input-notes" type="text" placeholder="Ex.: retornar à tarde"
+            class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+      </div>
+
+      <div class="flex flex-wrap gap-2 justify-between items-center">
+        <button type="button" id="btn-delete-record"
+          class="px-3 py-2 text-xs font-medium rounded-xl border border-rose-300 text-rose-700 hover:bg-rose-50 transition">
+          Excluir registro
+        </button>
+        <button type="button" id="btn-save-record"
+          class="px-4 py-2 text-sm font-semibold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 transition">
+          Salvar registro
+        </button>
+      </div>
+    </section>
+
+    <!-- Exportação, backup e manutenção offline -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-sm font-bold text-slate-900">Dados offline, exportação e backup</h2>
+        <span class="text-xs text-slate-500">Funciona sem internet</span>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button id="btn-export-csv" type="button"
+          class="px-3 py-2 text-xs font-semibold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 transition">
+          Exportar planilha CSV
+        </button>
+        <button id="btn-export-geojson" type="button"
+          class="px-3 py-2 text-xs font-semibold rounded-xl bg-sky-600 text-white hover:bg-sky-700 transition">
+          Exportar GPS + casas (GeoJSON)
+        </button>
+        <button id="btn-export-backup" type="button"
+          class="px-3 py-2 text-xs font-medium rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 transition">
+          Backup JSON
+        </button>
+        <label for="input-restore-backup"
+          class="cursor-pointer px-3 py-2 text-xs font-medium rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 transition">
+          Restaurar JSON
+        </label>
+        <input id="input-restore-backup" type="file" accept="application/json,.json" class="hidden" />
+        <button id="btn-clear-gps" type="button"
+          class="px-3 py-2 text-xs font-medium rounded-xl border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 transition">
+          Limpar rota GPS
+        </button>
+        <button id="btn-clear-cache" type="button"
+          class="px-3 py-2 text-xs font-medium rounded-xl border border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100 transition">
+          Apagar cache offline
+        </button>
+        <button id="btn-wipe-records" type="button"
+          class="px-3 py-2 text-xs font-semibold rounded-xl border border-rose-500 bg-rose-600 text-white hover:bg-rose-700 transition">
+          Apagar todos os registros
+        </button>
+      </div>
+    </section>
+
+    <!-- Localidades extraídas -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-2">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-sm font-bold text-slate-900">Localidades extraídas do município</h2>
+        <span id="localities-count-label" class="text-xs text-slate-500">0 localidades</span>
+      </div>
+      <div id="localities-chips" class="flex flex-wrap gap-1.5 text-xs text-slate-500">
+        Nenhuma localidade carregada ainda.
+      </div>
+    </section>
+
+    <!-- Lista de registros salvos -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-2">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-sm font-bold text-slate-900">Registros salvos</h2>
+        <span id="records-count-label" class="text-xs text-slate-500">0 registros</span>
+      </div>
+      <div id="records-list" class="text-sm text-slate-500 py-2">
+        Nenhuma casa registrada ainda. Clique em um edifício no mapa ou use "+ Marcar casa manual".
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // 1. Estado principal e constantes
+    const STORAGE_KEY = "vacinapet_sjp_records";
+    const GPS_STORAGE_KEY = "vacinapet_sjp_gps_track";
+    const IDB_NAME = "vacinapet_offline_db";
+    const IDB_STORE = "osm_cache";
+    const IDB_KEY_MUNICIPALITY = "sao_jose_de_piranhas_full";
+
+    const STATUS_META = {
+      unvisited: { label: "Não visitada", color: "#64748b", fill: "#cbd5e1", badge: "bg-slate-100 text-slate-700" },
+      vaccinated: { label: "Vacinada", color: "#059669", fill: "#34d399", badge: "bg-emerald-100 text-emerald-800" },
+      no_animals: { label: "Sem animais", color: "#d97706", fill: "#fbbf24", badge: "bg-amber-100 text-amber-800" },
+      refused: { label: "Recusou / Fechada", color: "#e11d48", fill: "#fb7185", badge: "bg-rose-100 text-rose-800" },
+      non_residential: { label: "Não residencial", color: "#7c3aed", fill: "#ddd6fe", badge: "bg-violet-100 text-violet-800" }
+    };
+
+    const NON_RESIDENTIAL_BUILDINGS = new Set([
+      "school", "kindergarten", "university", "college",
+      "church", "chapel", "cathedral", "mosque", "temple", "religious",
+      "hospital", "clinic", "civic", "public", "government", "fire_station", "police",
+      "commercial", "retail", "supermarket", "kiosk", "office", "hotel",
+      "industrial", "warehouse", "manufacture", "service", "transformer_tower",
+      "barn", "stable", "cowshed", "sty", "greenhouse", "silo", "shed", "garage", "garages", "carport",
+      "ruins", "abandoned", "construction", "toilets", "roof", "stadium", "sports_hall", "grandstand"
+    ]);
+
+    const PLACE_TYPE_PT = {
+      city: "Cidade",
+      town: "Sede",
+      village: "Povoado/Vila",
+      hamlet: "Sítio/Povoado",
+      suburb: "Bairro",
+      neighbourhood: "Bairro",
+      isolated_dwelling: "Localidade",
+      locality: "Localidade",
+      farm: "Fazenda"
+    };
+
+    const PLACE_HIERARCHY = {
+      city:              { priority: 1, minZoom: 0,  baseSize: 15, major: true },
+      town:              { priority: 2, minZoom: 0,  baseSize: 14, major: true },
+      village:           { priority: 3, minZoom: 12, baseSize: 12, major: true },
+      suburb:            { priority: 4, minZoom: 13, baseSize: 11.5, major: false },
+      hamlet:            { priority: 5, minZoom: 14, baseSize: 11, major: false },
+      neighbourhood:     { priority: 6, minZoom: 14, baseSize: 10.5, major: false },
+      isolated_dwelling: { priority: 7, minZoom: 15, baseSize: 10, major: false },
+      locality:          { priority: 8, minZoom: 15, baseSize: 10, major: false },
+      farm:              { priority: 9, minZoom: 16, baseSize: 9.5, major: false }
+    };
+
+    let records = loadJsonStorage(STORAGE_KEY, {});
+    let gpsCoords = loadJsonStorage(GPS_STORAGE_KEY, []);
+    let buildingLayers = new Map();
+    let extractedLocalities = [];
+    let selectedId = null;
+    let draftStatus = "unvisited";
+    let draftDogs = 0;
+    let draftCats = 0;
+    let addManualMode = false;
+    let multiSelectMode = false;
+    let multiSelectedIds = new Set();
+    let multiSelectedMeta = new Map();
+    let gpsWatchId = null;
+    let gpsMarker = null;
+    let gpsPathLine = null;
+    let activeMunicipality = { name: "São José de Piranhas, PB", osmId: null };
+    let manualCounter = Object.keys(records).filter(k => k.startsWith("manual-")).length;
+    let pendingConfirmAction = null;
+    let pendingConfirmTimer = null;
+
+    // 2. IndexedDB para cache offline do município completo
+    function openOfflineDb() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) {
+          reject(new Error("IndexedDB indisponível"));
+          return;
+        }
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {
+            db.createObjectStore(IDB_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveOsmCache(elements, municipalityInfo) {
+      const mInfo = municipalityInfo || activeMunicipality;
+      try {
+        const db = await openOfflineDb();
+        const savedAt = new Date().toISOString();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, "readwrite");
+          tx.objectStore(IDB_STORE).put({ elements, savedAt, municipality: mInfo }, IDB_KEY_MUNICIPALITY);
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error);
+        });
+        updateCacheBadge(savedAt, elements.length, mInfo.name);
+      } catch (e) {
+        document.getElementById("cache-badge").textContent = "Cache indisponível";
+      }
+    }
+
+    async function loadOsmCache() {
+      try {
+        const db = await openOfflineDb();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, "readonly");
+          const req = tx.objectStore(IDB_STORE).get(IDB_KEY_MUNICIPALITY);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => reject(req.error);
+        });
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function clearOsmCache() {
+      try {
+        const db = await openOfflineDb();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, "readwrite");
+          tx.objectStore(IDB_STORE).delete(IDB_KEY_MUNICIPALITY);
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error);
+        });
+        updateCacheBadge(null, 0);
+      } catch (e) {
+        // Ignora erro
+      }
+    }
+
+    function updateCacheBadge(isoDate, count, muniName) {
+      const badge = document.getElementById("cache-badge");
+      if (muniName) {
+        document.getElementById("active-municipality-label").textContent = muniName;
+      }
+      if (!isoDate) {
+        badge.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-600";
+        badge.textContent = "Cache offline: vazio";
+        return;
+      }
+      const d = new Date(isoDate);
+      const formatted = d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      badge.className = "text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800";
+      badge.textContent = `Offline: ${formatted}`;
+      badge.title = `${muniName || ""} — ${count || 0} elementos salvos neste aparelho`;
+    }
+
+    function slugifyMunicipality(name) {
+      return String(name || "municipio")
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "")
+        .slice(0, 40) || "municipio";
+    }
+
+    function updateOnlineStatus() {
+      const badge = document.getElementById("net-badge");
+      if (navigator.onLine) {
+        badge.className = "text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800";
+        badge.textContent = "Online";
+      } else {
+        badge.className = "text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800";
+        badge.textContent = "Sem internet (offline)";
+      }
+    }
+
+    window.addEventListener("online", updateOnlineStatus);
+    window.addEventListener("offline", updateOnlineStatus);
+
+    // 3. Armazenamento local e utilitários
+    function loadJsonStorage(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function saveJsonStorage(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (e) {
+        // Ignora erro caso localStorage esteja bloqueado
+      }
+    }
+
+    function saveRecordsToStorage() {
+      saveJsonStorage(STORAGE_KEY, records);
+    }
+
+    function saveGpsToStorage() {
+      saveJsonStorage(GPS_STORAGE_KEY, gpsCoords);
+      document.getElementById("gps-track-info").textContent =
+        `Rota GPS salva: ${gpsCoords.length} ponto(s)`;
+    }
+
+    function detectNonResidentialType(tags) {
+      if (!tags) return false;
+      const b = String(tags.building || "").toLowerCase();
+      if (NON_RESIDENTIAL_BUILDINGS.has(b)) return true;
+      if (!["house", "residential", "apartments", "detached", "semidetached_house", "terrace", "bungalow", "farm"].includes(b)) {
+        if (tags.amenity || tags.shop || tags.office || tags.industrial || tags.craft) return true;
+      }
+      return false;
+    }
+
+    function showFeedback(message, type = "info") {
+      const box = document.getElementById("feedback-box");
+      const styles = {
+        info: "bg-blue-50 border-blue-200 text-blue-800",
+        success: "bg-emerald-50 border-emerald-200 text-emerald-800",
+        warn: "bg-amber-50 border-amber-200 text-amber-800",
+        error: "bg-rose-50 border-rose-200 text-rose-800"
+      };
+      box.className = "rounded-xl border px-3.5 py-2.5 text-sm " + (styles[type] || styles.info);
+      box.textContent = message;
+      box.classList.remove("hidden");
+    }
+
+    function setBadge(text) {
+      document.getElementById("status-badge").textContent = text;
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = String(text || "");
+      return div.innerHTML;
+    }
+
+    function requireTwoClickConfirm(btn, actionKey, confirmText, normalText, callback) {
+      if (pendingConfirmAction === actionKey) {
+        clearTimeout(pendingConfirmTimer);
+        pendingConfirmAction = null;
+        btn.textContent = normalText;
+        callback();
+        return;
+      }
+      pendingConfirmAction = actionKey;
+      btn.textContent = confirmText;
+      clearTimeout(pendingConfirmTimer);
+      pendingConfirmTimer = setTimeout(() => {
+        if (pendingConfirmAction === actionKey) {
+          pendingConfirmAction = null;
+          btn.textContent = normalText;
+        }
+      }, 4500);
+    }
+
+    function triggerDownload(filename, content, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    // 4. Mapa Leaflet com renderizador Canvas
+    const INITIAL_CENTER = [-7.11809, -38.5015];
+    const map = L.map("map", { preferCanvas: true }).setView(INITIAL_CENTER, 13);
+    const canvasRenderer = L.canvas({ padding: 0.5 });
+
+    const boundaryGroup = L.layerGroup().addTo(map);
+    const roadGroup = L.layerGroup().addTo(map);
+    const buildingGroup = L.layerGroup().addTo(map);
+    const localityGroup = L.layerGroup().addTo(map);
+    const manualGroup = L.layerGroup().addTo(map);
+
+    gpsPathLine = L.polyline(gpsCoords, { color: "#2563eb", weight: 4, opacity: 0.9, renderer: canvasRenderer }).addTo(map);
+
+    const osmStandardTiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+    L.control.layers(
+      { "OpenStreetMap padrão (online)": osmStandardTiles },
+      { "Edifícios OSM": buildingGroup, "Estradas OSM (cache)": roadGroup, "Localidades": localityGroup, "Pontos manuais": manualGroup },
+      { position: "topright" }
+    ).addTo(map);
+
+    // 5. Hierarquia de rótulos e limpeza por zoom
+    function getPlaceMeta(type) {
+      return PLACE_HIERARCHY[type] || { priority: 10, minZoom: 15, baseSize: 10, major: false };
+    }
+
+    function updateLocalityLabelsByZoom() {
+      localityGroup.clearLayers();
+      const zoom = map.getZoom();
+      const bounds = map.getBounds().pad(0.08);
+
+      const sorted = [...extractedLocalities].sort((a, b) => {
+        const pa = getPlaceMeta(a.type).priority;
+        const pb = getPlaceMeta(b.type).priority;
+        if (pa !== pb) return pa - pb;
+        return a.name.localeCompare(b.name, "pt-BR");
+      });
+
+      const placedBoxes = [];
+
+      sorted.forEach(loc => {
+        const meta = getPlaceMeta(loc.type);
+        if (zoom < meta.minZoom) return;
+        if (!bounds.contains([loc.lat, loc.lng])) return;
+
+        let fontSize = meta.baseSize;
+        if (meta.major) {
+          if (zoom <= 11) fontSize = Math.max(10, meta.baseSize - 3);
+          else if (zoom === 12) fontSize = Math.max(11, meta.baseSize - 2);
+          else if (zoom === 13) fontSize = Math.max(12, meta.baseSize - 1);
+          else if (zoom >= 16) fontSize = meta.baseSize + 1.5;
+        } else {
+          if (zoom <= 13) fontSize = Math.max(9.5, meta.baseSize - 1.5);
+          else if (zoom >= 16) fontSize = meta.baseSize + 1;
+        }
+
+        const pt = map.latLngToContainerPoint([loc.lat, loc.lng]);
+        const estWidth = Math.max(36, loc.name.length * fontSize * 0.62) + 8;
+        const estHeight = fontSize + 8;
+        const box = {
+          x1: pt.x - estWidth / 2,
+          y1: pt.y - estHeight / 2,
+          x2: pt.x + estWidth / 2,
+          y2: pt.y + estHeight / 2
+        };
+
+        const overlaps = placedBoxes.some(b =>
+          !(box.x2 < b.x1 || box.x1 > b.x2 || box.y2 < b.y1 || box.y1 > b.y2)
+        );
+        if (overlaps) return;
+        placedBoxes.push(box);
+
+        const labelClass = "locality-label " + (meta.major ? "locality-label-major" : "locality-label-minor");
+        L.marker([loc.lat, loc.lng], {
+          interactive: true,
+          zIndexOffset: 1000 - meta.priority * 50,
+          icon: L.divIcon({
+            className: "",
+            html: `<div class="${labelClass}" style="font-size:${fontSize.toFixed(1)}px; transform:translate(-50%,-50%);">${escapeHtml(loc.name)}</div>`,
+            iconSize: [0, 0]
+          })
+        }).addTo(localityGroup).on("click", () => {
+          map.setView([loc.lat, loc.lng], Math.max(zoom, 16));
+        });
+      });
+    }
+
+    function updateLayerVisibilityByZoom() {
+      const zoom = map.getZoom();
+      if (zoom < 14) {
+        if (map.hasLayer(buildingGroup)) map.removeLayer(buildingGroup);
+      } else {
+        if (!map.hasLayer(buildingGroup)) map.addLayer(buildingGroup);
+      }
+      updateLocalityLabelsByZoom();
+    }
+
+    // 6. Contadores, listas e localidades
+    function updateCountersAndList() {
+      const entries = Object.values(records).filter(r => !r.autoDetected);
+      const visited = entries.filter(r => r.status !== "unvisited" && r.status !== "non_residential").length;
+      const dogs = entries.reduce((sum, r) => sum + (Number(r.dogs) || 0), 0);
+      const cats = entries.reduce((sum, r) => sum + (Number(r.cats) || 0), 0);
+
+      document.getElementById("count-houses").textContent = visited;
+      document.getElementById("count-dogs").textContent = dogs;
+      document.getElementById("count-cats").textContent = cats;
+      document.getElementById("records-count-label").textContent =
+        entries.length + (entries.length === 1 ? " registro" : " registros");
+
+      const listEl = document.getElementById("records-list");
+      if (entries.length === 0) {
+        listEl.innerHTML = 'Nenhuma casa registrada ainda. Clique em um edifício no mapa ou use "+ Marcar casa manual".';
+        return;
+      }
+
+      const sorted = [...entries].sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
+      listEl.innerHTML = sorted.map(r => {
+        const meta = STATUS_META[r.status] || STATUS_META.unvisited;
+        const label = r.ref && r.ref.trim() ? r.ref.trim() : r.id;
+        return `
+          <div class="flex flex-wrap items-center justify-between gap-2 py-2 border-b border-slate-100 last:border-b-0">
+            <div class="min-w-0">
+              <button type="button" data-open-id="${escapeHtml(r.id)}"
+                class="text-left font-semibold text-slate-800 hover:text-blue-600 transition truncate">
+                ${escapeHtml(label)}
+              </button>
+              <div class="text-xs text-slate-500">
+                Cães: <strong>${r.dogs || 0}</strong> · Gatos: <strong>${r.cats || 0}</strong>${r.notes ? " · " + escapeHtml(r.notes) : ""}
+              </div>
+            </div>
+            <span class="text-xs font-medium px-2 py-0.5 rounded-full ${meta.badge}">${meta.label}</span>
+          </div>
+        `;
+      }).join("");
+
+      listEl.querySelectorAll("[data-open-id]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-open-id");
+          const rec = records[id];
+          if (rec) {
+            if (typeof rec.lat === "number" && typeof rec.lng === "number") {
+              map.setView([rec.lat, rec.lng], Math.max(map.getZoom(), 17));
+            }
+            openRecordPanel(id, rec.lat, rec.lng, rec.source || "manual");
+          }
+        });
+      });
+    }
+
+    function updateLocalitiesUI() {
+      const select = document.getElementById("locality-select");
+      const chips = document.getElementById("localities-chips");
+      const countLabel = document.getElementById("localities-count-label");
+
+      const sorted = [...extractedLocalities].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+      countLabel.textContent = sorted.length + (sorted.length === 1 ? " localidade" : " localidades");
+      document.getElementById("stat-localities").textContent = sorted.length;
+
+      if (sorted.length === 0) {
+        select.innerHTML = '<option value="">Nenhuma localidade encontrada</option>';
+        chips.textContent = "Nenhuma localidade carregada ainda.";
+        return;
+      }
+
+      select.innerHTML = '<option value="">Escolha uma localidade...</option>' +
+        sorted.map((loc, idx) => {
+          const typeText = PLACE_TYPE_PT[loc.type] || loc.type;
+          return `<option value="${idx}">${escapeHtml(loc.name)} (${escapeHtml(typeText)})</option>`;
+        }).join("");
+
+      chips.innerHTML = sorted.map((loc, idx) => `
+        <button type="button" data-loc-idx="${idx}"
+          class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-blue-100 hover:text-blue-800 text-slate-700 border border-slate-200 transition">
+          ${escapeHtml(loc.name)}
+        </button>
+      `).join("");
+
+      chips.querySelectorAll("[data-loc-idx]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const loc = sorted[Number(btn.getAttribute("data-loc-idx"))];
+          if (loc) map.setView([loc.lat, loc.lng], 16);
+        });
+      });
+
+      select.onchange = () => {
+        if (select.value === "") return;
+        const loc = sorted[Number(select.value)];
+        if (loc) map.setView([loc.lat, loc.lng], 16);
+      };
+    }
+
+    // 7. Estilo e painel de registro individual
+    function styleLayerByRecord(id, layer) {
+      const rec = records[id];
+      const status = rec ? rec.status : "unvisited";
+      const meta = STATUS_META[status] || STATUS_META.unvisited;
+      if (layer.setStyle) {
+        const isMulti = multiSelectedIds.has(id);
+        layer.setStyle({
+          color: isMulti ? "#2563eb" : meta.color,
+          fillColor: isMulti ? "#93c5fd" : meta.fill,
+          fillOpacity: isMulti ? 0.78 : (status === "unvisited" ? 0.45 : (status === "non_residential" ? 0.55 : 0.72)),
+          weight: isMulti ? 3.5 : (id === selectedId ? 2.5 : 1.2),
+          dashArray: isMulti ? null : (status === "non_residential" ? "4 3" : null)
+        });
+      }
+    }
+
+    function openRecordPanel(id, lat, lng, source) {
+      selectedId = id;
+      const existing = records[id] || {
+        id,
+        source: source || "osm",
+        status: "unvisited",
+        dogs: 0,
+        cats: 0,
+        ref: "",
+        notes: "",
+        lat,
+        lng
+      };
+
+      draftStatus = existing.status || "unvisited";
+      draftDogs = Number(existing.dogs) || 0;
+      draftCats = Number(existing.cats) || 0;
+
+      document.getElementById("panel-title").textContent =
+        existing.ref ? existing.ref : (existing.source === "osm" ? "Edifício OSM" : "Casa manual");
+      document.getElementById("panel-subtitle").textContent =
+        `ID: ${id}` + (typeof lat === "number" ? ` · ${lat.toFixed(5)}, ${lng.toFixed(5)}` : "");
+      document.getElementById("input-ref").value = existing.ref || "";
+      document.getElementById("input-notes").value = existing.notes || "";
+
+      const delBtn = document.getElementById("btn-delete-record");
+      delBtn.textContent = "Excluir registro";
+      pendingConfirmAction = null;
+
+      refreshDraftUI();
+      const panel = document.getElementById("record-panel");
+      panel.classList.remove("hidden");
+      panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+
+      buildingLayers.forEach((layer, layerId) => styleLayerByRecord(layerId, layer));
+    }
+
+    function refreshDraftUI() {
+      document.getElementById("dog-value").textContent = draftDogs;
+      document.getElementById("cat-value").textContent = draftCats;
+      document.querySelectorAll(".status-btn").forEach(btn => {
+        const active = btn.getAttribute("data-status") === draftStatus;
+        btn.classList.toggle("ring-2", active);
+        btn.classList.toggle("ring-blue-600", active);
+        btn.classList.toggle("font-bold", active);
+      });
+    }
+
+    document.querySelectorAll(".status-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        draftStatus = btn.getAttribute("data-status");
+        refreshDraftUI();
+      });
+    });
+
+    document.getElementById("dog-plus").addEventListener("click", () => {
+      draftDogs += 1;
+      draftStatus = "vaccinated";
+      refreshDraftUI();
+    });
+    document.getElementById("dog-minus").addEventListener("click", () => {
+      draftDogs = Math.max(0, draftDogs - 1);
+      refreshDraftUI();
+    });
+    document.getElementById("cat-plus").addEventListener("click", () => {
+      draftCats += 1;
+      draftStatus = "vaccinated";
+      refreshDraftUI();
+    });
+    document.getElementById("cat-minus").addEventListener("click", () => {
+      draftCats = Math.max(0, draftCats - 1);
+      refreshDraftUI();
+    });
+
+    document.getElementById("btn-close-panel").addEventListener("click", () => {
+      document.getElementById("record-panel").classList.add("hidden");
+      selectedId = null;
+      buildingLayers.forEach((layer, layerId) => styleLayerByRecord(layerId, layer));
+    });
+
+    document.getElementById("btn-delete-record").addEventListener("click", (e) => {
+      if (!selectedId) return;
+      requireTwoClickConfirm(e.currentTarget, "delete-record", "Confirmar exclusão?", "Excluir registro", () => {
+        const id = selectedId;
+        const layer = buildingLayers.get(id);
+        delete records[id];
+        if (id.startsWith("manual-") && layer) {
+          manualGroup.removeLayer(layer);
+          buildingLayers.delete(id);
+        } else if (layer) {
+          styleLayerByRecord(id, layer);
+        }
+        saveRecordsToStorage();
+        updateCountersAndList();
+        document.getElementById("record-panel").classList.add("hidden");
+        selectedId = null;
+        showFeedback("Registro excluído.", "info");
+      });
+    });
+
+    document.getElementById("btn-save-record").addEventListener("click", () => {
+      if (!selectedId) return;
+      const prev = records[selectedId] || {};
+      const finalStatus = (draftDogs > 0 || draftCats > 0) && draftStatus === "unvisited"
+        ? "vaccinated"
+        : draftStatus;
+
+      records[selectedId] = {
+        ...prev,
+        id: selectedId,
+        source: prev.source || (selectedId.startsWith("osm-") ? "osm" : "manual"),
+        status: finalStatus,
+        dogs: draftDogs,
+        cats: draftCats,
+        ref: document.getElementById("input-ref").value.trim(),
+        notes: document.getElementById("input-notes").value.trim(),
+        lat: prev.lat,
+        lng: prev.lng,
+        autoDetected: false,
+        updatedAt: new Date().toISOString()
+      };
+
+      const layer = buildingLayers.get(selectedId);
+      if (layer) styleLayerByRecord(selectedId, layer);
+
+      saveRecordsToStorage();
+      updateCountersAndList();
+      showFeedback(`Registro salvo: ${draftDogs} cão(ães) e ${draftCats} gato(s).`, "success");
+      document.getElementById("record-panel").classList.add("hidden");
+      selectedId = null;
+      buildingLayers.forEach((l, lid) => styleLayerByRecord(lid, l));
+    });
+
+    // 8. Renderização OpenStreetMap
+    function roadStyle(highway) {
+      if (["trunk", "primary", "secondary"].includes(highway)) {
+        return { color: "#d97706", weight: 3.5, opacity: 0.95 };
+      }
+      if (["tertiary", "unclassified"].includes(highway)) {
+        return { color: "#64748b", weight: 2.4, opacity: 0.9 };
+      }
+      if (["residential", "living_street"].includes(highway)) {
+        return { color: "#475569", weight: 1.8, opacity: 0.85 };
+      }
+      if (["track", "service", "footway", "path"].includes(highway)) {
+        return { color: "#94a3b8", weight: 1.4, opacity: 0.8, dashArray: "4 3" };
+      }
+      return { color: "#64748b", weight: 1.6, opacity: 0.8 };
+    }
+
+    function renderOsmElements(elements, fitToBoundary = false) {
+      boundaryGroup.clearLayers();
+      roadGroup.clearLayers();
+      buildingGroup.clearLayers();
+      localityGroup.clearLayers();
+      extractedLocalities = [];
+
+      const manualEntries = new Map();
+      buildingLayers.forEach((layer, id) => {
+        if (id.startsWith("manual-")) manualEntries.set(id, layer);
+      });
+      buildingLayers = manualEntries;
+
+      let roadCount = 0;
+      let buildingCount = 0;
+      const seenPlaceKeys = new Set();
+
+      elements.forEach(el => {
+        if (el.type === "relation" && el.tags && el.tags.boundary === "administrative" && Array.isArray(el.members)) {
+          el.members.forEach(m => {
+            if (m.type === "way" && m.role === "outer" && Array.isArray(m.geometry) && m.geometry.length >= 2) {
+              const coords = m.geometry.map(pt => [pt.lat, pt.lon]);
+              L.polyline(coords, {
+                color: "#1d4ed8",
+                weight: 3,
+                opacity: 0.75,
+                dashArray: "8 5",
+                interactive: false,
+                renderer: canvasRenderer
+              }).addTo(boundaryGroup);
+            }
+          });
+        }
+      });
+
+      elements.forEach(el => {
+        if (el.type !== "way" || !el.tags || !el.tags.highway || !Array.isArray(el.geometry) || el.geometry.length < 2) return;
+        const coords = el.geometry.map(pt => [pt.lat, pt.lon]);
+        const line = L.polyline(coords, {
+          ...roadStyle(el.tags.highway),
+          renderer: canvasRenderer
+        }).addTo(roadGroup);
+
+        if (el.tags.name) {
+          line.bindTooltip(escapeHtml(el.tags.name), { sticky: true });
+        }
+        roadCount += 1;
+      });
+
+      elements.forEach(el => {
+        if (el.type !== "way" || !el.tags || !el.tags.building || !Array.isArray(el.geometry) || el.geometry.length < 3) return;
+        const id = "osm-" + el.id;
+        const coords = el.geometry.map(pt => [pt.lat, pt.lon]);
+        const centerLat = coords.reduce((a, c) => a + c[0], 0) / coords.length;
+        const centerLng = coords.reduce((a, c) => a + c[1], 0) / coords.length;
+
+        const polygon = L.polygon(coords, {
+          color: "#64748b",
+          fillColor: "#cbd5e1",
+          fillOpacity: 0.45,
+          weight: 1.2,
+          renderer: canvasRenderer
+        }).addTo(buildingGroup);
+
+        const isAutoNonRes = detectNonResidentialType(el.tags);
+        if (!records[id] && isAutoNonRes) {
+          records[id] = {
+            id,
+            source: "osm",
+            status: "non_residential",
+            dogs: 0,
+            cats: 0,
+            ref: el.tags.name || "",
+            notes: el.tags.building && el.tags.building !== "yes" ? `Tipo OSM: ${el.tags.building}` : "Detectado automaticamente (OSM)",
+            lat: centerLat,
+            lng: centerLng,
+            autoDetected: true,
+            updatedAt: new Date().toISOString()
+          };
+        }
+
+        buildingLayers.set(id, polygon);
+        styleLayerByRecord(id, polygon);
+
+        polygon.on("click", () => {
+          if (addManualMode) return;
+          const defaultRef = el.tags.name || el.tags["addr:street"] || "";
+          if (multiSelectMode) {
+            toggleMultiSelect(id, centerLat, centerLng, "osm", defaultRef);
+            return;
+          }
+          if (!records[id]) {
+            records[id] = {
+              id,
+              source: "osm",
+              status: "unvisited",
+              dogs: 0,
+              cats: 0,
+              ref: defaultRef,
+              notes: "",
+              lat: centerLat,
+              lng: centerLng,
+              updatedAt: new Date().toISOString()
+            };
+          }
+          openRecordPanel(id, centerLat, centerLng, "osm");
+        });
+
+        buildingCount += 1;
+      });
+
+      elements.forEach(el => {
+        if (el.type !== "node" || !el.tags || !el.tags.place || !el.tags.name) return;
+        const key = `${el.tags.name.toLowerCase()}|${el.lat.toFixed(4)}|${el.lon.toFixed(4)}`;
+        if (seenPlaceKeys.has(key)) return;
+        seenPlaceKeys.add(key);
+
+        extractedLocalities.push({
+          name: el.tags.name,
+          type: el.tags.place,
+          lat: el.lat,
+          lng: el.lon
+        });
+      });
+
+      document.getElementById("stat-buildings").textContent = buildingCount;
+      document.getElementById("stat-roads").textContent = roadCount;
+      updateLocalitiesUI();
+      updateLayerVisibilityByZoom();
+
+      if (fitToBoundary) {
+        const layers = [];
+        boundaryGroup.eachLayer(l => layers.push(l));
+        if (layers.length > 0) {
+          const group = L.featureGroup(layers);
+          map.fitBounds(group.getBounds(), { padding: [16, 16] });
+        }
+      }
+
+      return { buildingCount, roadCount, localityCount: extractedLocalities.length };
+    }
+
+    async function fetchOverpass(query, statusText) {
+      setBadge(statusText);
+      const url = "https://overpass-api.de/api/interpreter?data=" + encodeURIComponent(query);
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      return data.elements || [];
+    }
+
+    async function loadFullMunicipality(targetInfo) {
+      if (!navigator.onLine) {
+        showFeedback("Você está sem internet. O mapa continuará usando o cache salvo neste aparelho.", "warn");
+        return;
+      }
+      const muni = targetInfo || activeMunicipality || { name: "São José de Piranhas, PB", osmId: null };
+      activeMunicipality = muni;
+      document.getElementById("active-municipality-label").textContent = muni.name;
+      document.getElementById("input-municipality").value = muni.name;
+      document.getElementById("municipality-results").classList.add("hidden");
+
+      const rawName = muni.name.split(",")[0].trim().replace(/"/g, "");
+      const relSelector = muni.osmId
+        ? `relation(${Number(muni.osmId)})->.rel;`
+        : `relation["boundary"="administrative"]["admin_level"="8"]["name"="${rawName}"]->.rel;`;
+
+      showFeedback(`Baixando e salvando edifícios, estradas e localidades de ${muni.name} para uso offline...`, "info");
+      const query = `[out:json][timeout:90];
+${relSelector}
+.rel map_to_area->.mun;
+(
+  way["building"](area.mun);
+  way["highway"](area.mun);
+  node["place"]["name"](area.mun);
+);
+out geom;
+.rel out geom;`;
+
+      try {
+        const elements = await fetchOverpass(query, "Baixando município...");
+        if (elements.length === 0) {
+          setBadge("Sem resultados");
+          showFeedback(`Nenhum limite administrativo encontrado para "${muni.name}". Tente buscar com "Nome, UF" ou use "Atualizar área visível".`, "warn");
+          return;
+        }
+        await saveOsmCache(elements, muni);
+        const stats = renderOsmElements(elements, true);
+        setBadge(`${stats.buildingCount} edifícios`);
+        showFeedback(
+          `${muni.name} salvo offline: ${stats.buildingCount} edifícios, ${stats.roadCount} estradas e ${stats.localityCount} localidades.`,
+          "success"
+        );
+      } catch (err) {
+        setBadge("Erro na busca");
+        showFeedback(`Não foi possível baixar "${muni.name}" agora (limite de tempo ou tamanho). Em cidades muito grandes, aproxime e use "Atualizar área visível".`, "error");
+      }
+    }
+
+    async function searchMunicipalityBrazil() {
+      if (!navigator.onLine) {
+        showFeedback("Você está sem internet. Conecte-se para buscar outro município.", "warn");
+        return;
+      }
+      const rawQuery = document.getElementById("input-municipality").value.trim();
+      if (rawQuery.length < 2) {
+        showFeedback("Digite o nome de um município brasileiro (ex.: Cajazeiras, PB).", "warn");
+        return;
+      }
+      const resultsBox = document.getElementById("municipality-results");
+      resultsBox.classList.add("hidden");
+      setBadge("Buscando cidade...");
+      showFeedback(`Buscando "${rawQuery}" no Brasil...`, "info");
+
+      try {
+        const url = "https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&countrycodes=br&limit=5&featuretype=city&q=" + encodeURIComponent(rawQuery);
+        const res = await fetch(url);
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const items = await res.json();
+        const relations = (items || []).filter(it => it.osm_type === "relation" && it.osm_id);
+
+        if (relations.length === 0) {
+          setBadge("Não encontrado");
+          showFeedback(`Não encontrei o limite municipal de "${rawQuery}". Tente incluir a sigla do estado (ex.: "Juazeiro, BA").`, "warn");
+          return;
+        }
+
+        if (relations.length === 1) {
+          const it = relations[0];
+          const cityName = (it.address && (it.address.municipality || it.address.city || it.address.town)) || it.name || rawQuery;
+          const uf = (it.address && it.address["ISO3166-2-lvl4"]) ? it.address["ISO3166-2-lvl4"].split("-")[1] : "";
+          const display = uf ? `${cityName}, ${uf}` : cityName;
+          loadFullMunicipality({ name: display, osmId: it.osm_id });
+          return;
+        }
+
+        setBadge("Escolha a cidade");
+        showFeedback("Mais de um município encontrado. Escolha qual deseja baixar:", "info");
+        resultsBox.innerHTML = relations.map((it, idx) => {
+          const label = it.display_name.split(",").slice(0, 3).join(", ");
+          return `<button type="button" data-muni-idx="${idx}"
+            class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-blue-300 bg-blue-50 text-blue-900 hover:bg-blue-100 transition">
+            ${escapeHtml(label)}
+          </button>`;
+        }).join("");
+        resultsBox.classList.remove("hidden");
+
+        resultsBox.querySelectorAll("[data-muni-idx]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const it = relations[Number(btn.getAttribute("data-muni-idx"))];
+            const cityName = (it.address && (it.address.municipality || it.address.city || it.address.town)) || it.name || rawQuery;
+            const uf = (it.address && it.address["ISO3166-2-lvl4"]) ? it.address["ISO3166-2-lvl4"].split("-")[1] : "";
+            const display = uf ? `${cityName}, ${uf}` : cityName;
+            loadFullMunicipality({ name: display, osmId: it.osm_id });
+          });
+        });
+      } catch (err) {
+        setBadge("Erro na busca");
+        showFeedback("Não foi possível consultar o buscador de municípios agora.", "error");
+      }
+    }
+
+    async function loadVisibleArea() {
+      if (!navigator.onLine) {
+        showFeedback("Você está sem internet. Não é possível consultar novos dados agora.", "warn");
+        return;
+      }
+      const zoom = map.getZoom();
+      if (zoom < 14) {
+        showFeedback("Aproxime mais o mapa (zoom 14+) para atualizar a área visível.", "warn");
+        return;
+      }
+      const b = map.getBounds();
+      const bbox = `${b.getSouth().toFixed(5)},${b.getWest().toFixed(5)},${b.getNorth().toFixed(5)},${b.getEast().toFixed(5)}`;
+      const query = `[out:json][timeout:30];(
+  way["building"](${bbox});
+  way["highway"](${bbox});
+  node["place"]["name"](${bbox});
+);out geom;`;
+
+      showFeedback("Atualizando área visível...", "info");
+      try {
+        const elements = await fetchOverpass(query, "Atualizando...");
+        const stats = renderOsmElements(elements, false);
+        setBadge(`${stats.buildingCount} edifícios`);
+        showFeedback(`Área atualizada: ${stats.buildingCount} edifícios, ${stats.roadCount} estradas e ${stats.localityCount} localidades.`, "success");
+      } catch (err) {
+        setBadge("Erro na busca");
+        showFeedback("Não foi possível consultar o OpenStreetMap agora.", "error");
+      }
+    }
+
+    document.getElementById("btn-load-municipality").addEventListener("click", () => loadFullMunicipality(activeMunicipality));
+    document.getElementById("btn-search-municipality").addEventListener("click", searchMunicipalityBrazil);
+    document.getElementById("input-municipality").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        searchMunicipalityBrazil();
+      }
+    });
+    document.getElementById("btn-load-viewport").addEventListener("click", loadVisibleArea);
+
+    // 9. Modo manual
+    const btnAddMode = document.getElementById("btn-add-mode");
+    btnAddMode.addEventListener("click", () => {
+      addManualMode = !addManualMode;
+      if (addManualMode) {
+        multiSelectMode = false;
+        btnMultiMode.className = "px-3 py-2 text-sm font-medium rounded-xl border border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-100 transition";
+        btnMultiMode.textContent = "Seleção múltipla";
+        clearMultiSelection();
+
+        btnAddMode.className = "px-3 py-2 text-sm font-semibold rounded-xl bg-amber-500 text-white hover:bg-amber-600 transition";
+        btnAddMode.textContent = "Clique no mapa para marcar...";
+        showFeedback("Modo manual ativo: clique em qualquer local do mapa para adicionar uma casa.", "warn");
+      } else {
+        btnAddMode.className = "px-3 py-2 text-sm font-medium rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 transition";
+        btnAddMode.textContent = "+ Marcar casa manual";
+      }
+    });
+
+    function createManualMarker(rec) {
+      const marker = L.circleMarker([rec.lat, rec.lng], {
+        radius: 8,
+        color: "#64748b",
+        fillColor: "#cbd5e1",
+        fillOpacity: 0.9,
+        weight: 2,
+        renderer: canvasRenderer
+      }).addTo(manualGroup);
+
+      buildingLayers.set(rec.id, marker);
+      styleLayerByRecord(rec.id, marker);
+      marker.on("click", (e) => {
+        L.DomEvent.stopPropagation(e);
+        if (multiSelectMode) {
+          toggleMultiSelect(rec.id, rec.lat, rec.lng, "manual", rec.ref || "");
+          return;
+        }
+        openRecordPanel(rec.id, rec.lat, rec.lng, "manual");
+      });
+    }
+
+    map.on("click", (e) => {
+      if (!addManualMode) return;
+      manualCounter += 1;
+      const id = `manual-${manualCounter}`;
+      const rec = {
+        id,
+        source: "manual",
+        status: "unvisited",
+        dogs: 0,
+        cats: 0,
+        ref: `Casa ${manualCounter}`,
+        notes: "",
+        lat: e.latlng.lat,
+        lng: e.latlng.lng,
+        updatedAt: new Date().toISOString()
+      };
+      records[id] = rec;
+      createManualMarker(rec);
+      saveRecordsToStorage();
+      updateCountersAndList();
+
+      addManualMode = false;
+      btnAddMode.className = "px-3 py-2 text-sm font-medium rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 transition";
+      btnAddMode.textContent = "+ Marcar casa manual";
+
+      openRecordPanel(id, rec.lat, rec.lng, "manual");
+    });
+
+    // 10. Seleção múltipla
+    const btnMultiMode = document.getElementById("btn-multi-mode");
+    const bulkBar = document.getElementById("bulk-bar");
+    const bulkCountEl = document.getElementById("bulk-count");
+
+    function updateBulkBar() {
+      bulkCountEl.textContent = multiSelectedIds.size;
+      if (multiSelectMode || multiSelectedIds.size > 0) {
+        bulkBar.classList.remove("hidden");
+      } else {
+        bulkBar.classList.add("hidden");
+      }
+    }
+
+    function clearMultiSelection() {
+      const ids = [...multiSelectedIds];
+      multiSelectedIds.clear();
+      multiSelectedMeta.clear();
+      ids.forEach(id => {
+        const layer = buildingLayers.get(id);
+        if (layer) styleLayerByRecord(id, layer);
+      });
+      updateBulkBar();
+    }
+
+    function toggleMultiSelect(id, lat, lng, source, ref) {
+      if (multiSelectedIds.has(id)) {
+        multiSelectedIds.delete(id);
+        multiSelectedMeta.delete(id);
+      } else {
+        multiSelectedIds.add(id);
+        multiSelectedMeta.set(id, { lat, lng, source, ref });
+      }
+      const layer = buildingLayers.get(id);
+      if (layer) styleLayerByRecord(id, layer);
+      updateBulkBar();
+    }
+
+    btnMultiMode.addEventListener("click", () => {
+      multiSelectMode = !multiSelectMode;
+      if (multiSelectMode) {
+        addManualMode = false;
+        btnAddMode.className = "px-3 py-2 text-sm font-medium rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 transition";
+        btnAddMode.textContent = "+ Marcar casa manual";
+        document.getElementById("record-panel").classList.add("hidden");
+        selectedId = null;
+
+        btnMultiMode.className = "px-3 py-2 text-sm font-semibold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 transition";
+        btnMultiMode.textContent = "Sair da seleção múltipla";
+        showFeedback("Modo seleção múltipla ativo: clique em vários edifícios e escolha a situação abaixo.", "info");
+      } else {
+        btnMultiMode.className = "px-3 py-2 text-sm font-medium rounded-xl border border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-100 transition";
+        btnMultiMode.textContent = "Seleção múltipla";
+        clearMultiSelection();
+      }
+      updateBulkBar();
+    });
+
+    document.getElementById("btn-bulk-clear").addEventListener("click", () => {
+      clearMultiSelection();
+      showFeedback("Seleção limpa.", "info");
+    });
+
+    document.querySelectorAll(".bulk-apply-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        if (multiSelectedIds.size === 0) {
+          showFeedback("Selecione pelo menos um edifício no mapa primeiro.", "warn");
+          return;
+        }
+        const status = btn.getAttribute("data-bulk-status");
+        const count = multiSelectedIds.size;
+        const statusLabel = (STATUS_META[status] || STATUS_META.unvisited).label;
+
+        multiSelectedIds.forEach(id => {
+          const prev = records[id] || {};
+          const meta = multiSelectedMeta.get(id) || {};
+          const resetAnimals = status === "non_residential" || status === "unvisited" || status === "no_animals";
+          records[id] = {
+            ...prev,
+            id,
+            source: prev.source || meta.source || (id.startsWith("osm-") ? "osm" : "manual"),
+            status,
+            dogs: resetAnimals ? 0 : (Number(prev.dogs) || 0),
+            cats: resetAnimals ? 0 : (Number(prev.cats) || 0),
+            ref: prev.ref !== undefined ? prev.ref : (meta.ref || ""),
+            notes: prev.notes || "",
+            lat: typeof prev.lat === "number" ? prev.lat : meta.lat,
+            lng: typeof prev.lng === "number" ? prev.lng : meta.lng,
+            autoDetected: false,
+            updatedAt: new Date().toISOString()
+          };
+        });
+
+        saveRecordsToStorage();
+        updateCountersAndList();
+        clearMultiSelection();
+        showFeedback(`${count} edifício(s) marcado(s) como "${statusLabel}".`, "success");
+      });
+    });
+
+    // 11. GPS persistente offline
+    const btnGps = document.getElementById("btn-gps");
+    btnGps.addEventListener("click", () => {
+      if (gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(gpsWatchId);
+        gpsWatchId = null;
+        btnGps.textContent = "Iniciar GPS";
+        btnGps.className = "px-3 py-2 text-sm font-medium rounded-xl bg-slate-800 text-white hover:bg-slate-900 transition";
+        setBadge("GPS pausado");
+        showFeedback("Rastreamento GPS pausado. A rota permanece salva no aparelho.", "info");
+        return;
+      }
+
+      if (!navigator.geolocation) {
+        showFeedback("Este navegador não suporta geolocalização GPS.", "error");
+        return;
+      }
+
+      btnGps.textContent = "Pausar GPS";
+      btnGps.className = "px-3 py-2 text-sm font-semibold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 transition";
+      setBadge("GPS ativo");
+      showFeedback("Aguardando sinal de satélite (funciona sem internet)...", "info");
+
+      gpsWatchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          gpsCoords.push([lat, lng]);
+          gpsPathLine.setLatLngs(gpsCoords);
+          saveGpsToStorage();
+
+          if (!gpsMarker) {
+            gpsMarker = L.circleMarker([lat, lng], {
+              radius: 7,
+              color: "#1d4ed8",
+              fillColor: "#3b82f6",
+              fillOpacity: 1,
+              weight: 3
+            }).addTo(map);
+            map.setView([lat, lng], Math.max(map.getZoom(), 17));
+          } else {
+            gpsMarker.setLatLng([lat, lng]);
+          }
+          setBadge(`GPS ativo (${gpsCoords.length} pts)`);
+        },
+        (err) => {
+          btnGps.textContent = "Iniciar GPS";
+          btnGps.className = "px-3 py-2 text-sm font-medium rounded-xl bg-slate-800 text-white hover:bg-slate-900 transition";
+          gpsWatchId = null;
+          setBadge("GPS indisponível");
+          showFeedback("Não foi possível obter localização (" + err.message + ").", "warn");
+        },
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+      );
+    });
+
+    // 12. Exportação CSV, GeoJSON, Backup/Restore JSON e limpeza
+    document.getElementById("btn-export-csv").addEventListener("click", () => {
+      const entries = Object.values(records).filter(r => !r.autoDetected);
+      if (entries.length === 0) {
+        showFeedback("Nenhum registro salvo para exportar ainda.", "warn");
+        return;
+      }
+      const header = ["ID", "Origem", "Nome", "Status", "Caes", "Gatos", "Total_Animais", "Observacao", "Latitude", "Longitude", "Atualizado_em"];
+      const csvCell = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const rows = entries.map(r => {
+        const dogs = Number(r.dogs) || 0;
+        const cats = Number(r.cats) || 0;
+        const statusLabel = (STATUS_META[r.status] || STATUS_META.unvisited).label;
+        return [
+          r.id, r.source || "", r.ref || "", statusLabel, dogs, cats, dogs + cats,
+          r.notes || "", r.lat ?? "", r.lng ?? "", r.updatedAt || ""
+        ].map(csvCell).join(";");
+      });
+      const csv = "\uFEFF" + header.join(";") + "\n" + rows.join("\n");
+      const dateStr = new Date().toISOString().slice(0, 10);
+      triggerDownload(`vacinapet_${slugifyMunicipality(activeMunicipality.name)}_${dateStr}.csv`, csv, "text/csv;charset=utf-8");
+      showFeedback(`Planilha CSV gerada com ${entries.length} registro(s).`, "success");
+    });
+
+    document.getElementById("btn-export-geojson").addEventListener("click", () => {
+      const entries = Object.values(records).filter(r => !r.autoDetected && typeof r.lat === "number" && typeof r.lng === "number");
+      const features = entries.map(r => ({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [r.lng, r.lat] },
+        properties: {
+          id: r.id,
+          nome: r.ref || "",
+          status: (STATUS_META[r.status] || STATUS_META.unvisited).label,
+          caes: Number(r.dogs) || 0,
+          gatos: Number(r.cats) || 0,
+          observacao: r.notes || "",
+          atualizado_em: r.updatedAt || ""
+        }
+      }));
+
+      if (gpsCoords.length >= 2) {
+        features.push({
+          type: "Feature",
+          geometry: { type: "LineString", coordinates: gpsCoords.map(c => [c[1], c[0]]) },
+          properties: { tipo: "rota_gps", pontos: gpsCoords.length }
+        });
+      }
+
+      if (features.length === 0) {
+        showFeedback("Nenhum registro ou rota GPS disponível para exportar.", "warn");
+        return;
+      }
+
+      const geojson = { type: "FeatureCollection", features };
+      const dateStr = new Date().toISOString().slice(0, 10);
+      triggerDownload(`vacinapet_${slugifyMunicipality(activeMunicipality.name)}_${dateStr}.geojson`, JSON.stringify(geojson, null, 2), "application/geo+json");
+      showFeedback(`Arquivo GeoJSON gerado (${entries.length} imóveis e ${gpsCoords.length} pontos de GPS).`, "success");
+    });
+
+    document.getElementById("btn-export-backup").addEventListener("click", () => {
+      const backup = {
+        app: "VacinaPet Campo",
+        exportedAt: new Date().toISOString(),
+        records,
+        gpsCoords
+      };
+      const dateStr = new Date().toISOString().slice(0, 10);
+      triggerDownload(`vacinapet_${slugifyMunicipality(activeMunicipality.name)}_backup_${dateStr}.json`, JSON.stringify(backup, null, 2), "application/json");
+      showFeedback("Backup JSON salvo com sucesso.", "success");
+    });
+
+    function sanitizeRestoredRecord(id, raw) {
+      if (typeof id !== "string" || id.length === 0 || id.length > 80) return null;
+      if (["__proto__", "constructor", "prototype"].includes(id)) return null;
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+      const allowedStatuses = new Set(["unvisited", "vaccinated", "no_animals", "refused", "non_residential"]);
+      const status = allowedStatuses.has(raw.status) ? raw.status : "unvisited";
+      const lat = typeof raw.lat === "number" && Number.isFinite(raw.lat) && raw.lat >= -90 && raw.lat <= 90 ? raw.lat : undefined;
+      const lng = typeof raw.lng === "number" && Number.isFinite(raw.lng) && raw.lng >= -180 && raw.lng <= 180 ? raw.lng : undefined;
+      const dogs = Number.isInteger(raw.dogs) && raw.dogs >= 0 && raw.dogs <= 500 ? raw.dogs : 0;
+      const cats = Number.isInteger(raw.cats) && raw.cats >= 0 && raw.cats <= 500 ? raw.cats : 0;
+      return {
+        id: id.slice(0, 80),
+        source: raw.source === "manual" ? "manual" : "osm",
+        status,
+        dogs,
+        cats,
+        ref: typeof raw.ref === "string" ? raw.ref.slice(0, 120) : "",
+        notes: typeof raw.notes === "string" ? raw.notes.slice(0, 300) : "",
+        lat,
+        lng,
+        autoDetected: Boolean(raw.autoDetected),
+        updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt.slice(0, 40) : new Date().toISOString()
+      };
+    }
+
+    function sanitizeGpsCoords(arr) {
+      if (!Array.isArray(arr)) return [];
+      return arr
+        .filter(pt => Array.isArray(pt) && pt.length === 2 &&
+          typeof pt[0] === "number" && Number.isFinite(pt[0]) && pt[0] >= -90 && pt[0] <= 90 &&
+          typeof pt[1] === "number" && Number.isFinite(pt[1]) && pt[1] >= -180 && pt[1] <= 180)
+        .slice(0, 50000);
+    }
+
+    document.getElementById("input-restore-backup").addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(String(reader.result || "{}"));
+          if (!data || typeof data !== "object" || Array.isArray(data)) {
+            throw new Error("Formato inválido");
+          }
+          if (data.records && typeof data.records === "object" && !Array.isArray(data.records)) {
+            const cleanRecords = Object.create(null);
+            let validCount = 0;
+            for (const [k, v] of Object.entries(data.records)) {
+              const sanitized = sanitizeRestoredRecord(k, v);
+              if (sanitized) {
+                cleanRecords[k] = sanitized;
+                validCount += 1;
+              }
+            }
+            records = Object.assign({}, cleanRecords);
+            saveRecordsToStorage();
+          }
+          if (Array.isArray(data.gpsCoords)) {
+            gpsCoords = sanitizeGpsCoords(data.gpsCoords);
+            gpsPathLine.setLatLngs(gpsCoords);
+            saveGpsToStorage();
+          }
+          manualGroup.clearLayers();
+          Object.values(records).forEach(rec => {
+            if (rec.source === "manual" && typeof rec.lat === "number" && typeof rec.lng === "number") {
+              createManualMarker(rec);
+            }
+          });
+          buildingLayers.forEach((layer, id) => styleLayerByRecord(id, layer));
+          updateCountersAndList();
+          showFeedback("Backup restaurado com sucesso.", "success");
+        } catch (err) {
+          showFeedback("Arquivo de backup inválido.", "error");
+        }
+        e.target.value = "";
+      };
+      reader.readAsText(file);
+    });
+
+    document.getElementById("btn-clear-gps").addEventListener("click", (e) => {
+      requireTwoClickConfirm(e.currentTarget, "clear-gps", "Confirmar limpar GPS?", "Limpar rota GPS", () => {
+        gpsCoords = [];
+        gpsPathLine.setLatLngs([]);
+        saveGpsToStorage();
+        showFeedback("Rota GPS limpa.", "info");
+      });
+    });
+
+    document.getElementById("btn-clear-cache").addEventListener("click", (e) => {
+      requireTwoClickConfirm(e.currentTarget, "clear-cache", "Confirmar apagar cache?", "Apagar cache offline", async () => {
+        await clearOsmCache();
+        showFeedback("Cache offline do mapa apagado. Seus registros de vacinação foram preservados.", "info");
+      });
+    });
+
+    function updateZoomText() {
+      document.getElementById("zoom-indicator").textContent = "Zoom atual: " + map.getZoom();
+    }
+    map.on("zoomend", () => {
+      updateZoomText();
+      updateLayerVisibilityByZoom();
+    });
+    map.on("moveend", updateLocalityLabelsByZoom);
+
+    // 13. Inicialização offline-first
+    async function initApp() {
+      updateOnlineStatus();
+      saveGpsToStorage();
+      Object.values(records).forEach(rec => {
+        if (rec.source === "manual" && typeof rec.lat === "number" && typeof rec.lng === "number") {
+          createManualMarker(rec);
+        }
+      });
+      updateCountersAndList();
+      updateZoomText();
+
+      const cached = await loadOsmCache();
+      if (cached && Array.isArray(cached.elements) && cached.elements.length > 0) {
+        if (cached.municipality && cached.municipality.name) {
+          activeMunicipality = cached.municipality;
+          document.getElementById("input-municipality").value = activeMunicipality.name;
+        }
+        updateCacheBadge(cached.savedAt, cached.elements.length, activeMunicipality.name);
+        const stats = renderOsmElements(cached.elements, true);
+        setBadge(`${stats.buildingCount} edifícios (cache)`);
+        showFeedback(
+          `Mapa carregado instantaneamente do cache offline (${stats.buildingCount} edifícios, ${stats.roadCount} estradas, ${stats.localityCount} localidades).`,
+          "success"
+        );
+      } else {
+        updateCacheBadge(null, 0);
+        if (navigator.onLine) {
+          loadFullMunicipality();
+        } else {
+          showFeedback("Sem cache offline ainda. Conecte-se à internet uma vez e clique em 'Baixar e salvar município (offline)'.", "warn");
+        }
+      }
+    }
+
+    document.getElementById("btn-wipe-records").addEventListener("click", (e) => {
+      requireTwoClickConfirm(e.currentTarget, "wipe-records", "Confirmar apagar TUDO?", "Apagar todos os registros", () => {
+        records = {};
+        saveRecordsToStorage();
+        manualGroup.clearLayers();
+        buildingLayers.forEach((layer, id) => {
+          if (id.startsWith("manual-")) {
+            buildingLayers.delete(id);
+          } else {
+            styleLayerByRecord(id, layer);
+          }
+        });
+        updateCountersAndList();
+        document.getElementById("record-panel").classList.add("hidden");
+        selectedId = null;
+        showFeedback("Todos os registros de vacinação e nomes foram apagados deste aparelho.", "info");
+      });
+    });
+
+    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {
+          // Registro opcional em ambientes sem suporte a SW
+        });
+      });
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
