@@ -1,0 +1,3251 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="theme-color" content="#1d4ed8" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://unpkg.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: blob: https://tile.openstreetmap.org https://tiles.maps.eox.at; connect-src 'self' https://overpass-api.de https://nominatim.openstreetmap.org https://cdn.jsdelivr.net https://unpkg.com https://cdn.tailwindcss.com; font-src 'self' data:; object-src 'none'; base-uri 'self';" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VacinaPet Campo — Fluxo por Dia e Tabela PDF/PNG</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <style>
+    html, body {
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #map {
+      height: 460px;
+      width: 100%;
+      z-index: 1;
+      background-color: #f3f4f6;
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.14) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+    .leaflet-container {
+      font-family: inherit;
+    }
+    .locality-label {
+      background: transparent;
+      border: none;
+      color: #1e293b;
+      font-weight: 600;
+      white-space: nowrap;
+      text-align: center;
+      pointer-events: auto;
+      line-height: 1.1;
+      text-shadow:
+        -1.5px -1.5px 0 rgba(255, 255, 255, 0.95),
+         1.5px -1.5px 0 rgba(255, 255, 255, 0.95),
+        -1.5px  1.5px 0 rgba(255, 255, 255, 0.95),
+         1.5px  1.5px 0 rgba(255, 255, 255, 0.95),
+         0px    0px   3px rgba(255, 255, 255, 0.95);
+    }
+    .locality-label-major {
+      color: #0f172a;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+    .locality-label-minor {
+      color: #334155;
+      font-weight: 600;
+    }
+    /* Customizações: Tema Escuro e Fonte Grande */
+    body.theme-dark {
+      background-color: #0f172a !important;
+      color: #f1f5f9 !important;
+    }
+    body.theme-dark .bg-white {
+      background-color: #1e293b !important;
+      color: #f1f5f9 !important;
+    }
+    body.theme-dark .bg-slate-50 {
+      background-color: #0f172a !important;
+    }
+    body.theme-dark .border-slate-200,
+    body.theme-dark .border-slate-300,
+    body.theme-dark .border-slate-100 {
+      border-color: #334155 !important;
+    }
+    body.theme-dark .text-slate-900,
+    body.theme-dark .text-slate-800 {
+      color: #f8fafc !important;
+    }
+    body.theme-dark .text-slate-700,
+    body.theme-dark .text-slate-600 {
+      color: #cbd5e1 !important;
+    }
+    body.theme-dark .text-slate-500 {
+      color: #94a3b8 !important;
+    }
+    body.theme-dark input,
+    body.theme-dark select {
+      background-color: #0f172a !important;
+      color: #f8fafc !important;
+      border-color: #475569 !important;
+    }
+    body.theme-dark #map {
+      background-color: #1e293b;
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.12) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.12) 1px, transparent 1px);
+    }
+    body.theme-dark .locality-label {
+      color: #f8fafc;
+      text-shadow:
+        -1.5px -1.5px 0 rgba(15, 23, 42, 0.95),
+         1.5px -1.5px 0 rgba(15, 23, 42, 0.95),
+        -1.5px  1.5px 0 rgba(15, 23, 42, 0.95),
+         1.5px  1.5px 0 rgba(15, 23, 42, 0.95);
+    }
+    body.font-large {
+      font-size: 112%;
+    }
+    body.map-tall #map {
+      height: 600px;
+    }
+
+    @media print {
+      body {
+        background: #ffffff !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      #view-report {
+        display: block !important;
+        padding: 0 !important;
+      }
+      #report-card {
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+  <div class="max-w-5xl mx-auto p-3 sm:p-5 space-y-4">
+    <!-- Aviso inline global -->
+    <div id="feedback-box" class="hidden no-print rounded-xl border px-3.5 py-2.5 text-sm"></div>
+
+    <!-- ========================================================= -->
+    <!-- TELA 1: INÍCIO (Menu, Novo Dia e Resumo dos Dias)         -->
+    <!-- ========================================================= -->
+    <main id="view-home" class="space-y-4 no-print">
+      <header class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h1 class="text-xl font-bold text-slate-900">VacinaPet Campo</h1>
+            <p class="text-xs text-slate-500">
+              <span id="home-municipality-label">São José de Piranhas, PB</span> · Controle de vacinação porta a porta
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span id="net-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">Online</span>
+            <span id="cache-badge" class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">Cache: verificando...</span>
+            <button id="btn-open-settings" type="button"
+              class="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded-full border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 transition">
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.05 7.05 0 0 0-1.63-.94l-.36-2.54A.49.49 0 0 0 14 2h-4a.49.49 0 0 0-.49.42l-.36 2.54c-.58.23-1.13.55-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.61 8.48a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.3.6.22l2.39-.96c.5.39 1.05.71 1.63.94l.36 2.54c.05.24.25.42.49.42h4c.24 0 .44-.18.49-.42l.36-2.54c.58-.23 1.13-.55 1.63-.94l2.39.96c.22.08.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58ZM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7Z"/></svg>Configurações
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-center">
+            <div id="home-total-days" class="text-lg font-bold text-slate-900">0</div>
+            <div class="text-[11px] text-slate-600">Dias registrados</div>
+          </div>
+          <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 text-center">
+            <div id="home-total-houses" class="text-lg font-bold text-emerald-800">0</div>
+            <div class="text-[11px] text-emerald-700">Casas visitadas</div>
+          </div>
+          <div class="bg-sky-50 border border-sky-200 rounded-xl p-2.5 text-center">
+            <div id="home-total-dogs" class="text-lg font-bold text-sky-800">0</div>
+            <div class="text-[11px] text-sky-700">Cães vacinados</div>
+          </div>
+          <div class="bg-amber-50 border border-amber-200 rounded-xl p-2.5 text-center">
+            <div id="home-total-cats" class="text-lg font-bold text-amber-800">0</div>
+            <div class="text-[11px] text-amber-700">Gatos vacinados</div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Cartão de retomada de sessão aberta -->
+      <section id="active-session-card" class="hidden bg-blue-600 text-white rounded-2xl shadow-sm p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div class="text-[11px] uppercase tracking-wide font-semibold text-blue-100">Dia de trabalho em andamento</div>
+          <div id="active-session-title" class="text-lg font-bold"></div>
+          <div id="active-session-stats" class="text-xs text-blue-100"></div>
+        </div>
+        <button id="btn-resume-session" type="button"
+          class="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-bold rounded-xl bg-white text-blue-700 hover:bg-blue-50 transition">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m20.5 3-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5c0-.28-.22-.5-.5-.5ZM15 19l-6-2.11V5l6 2.11V19Z"/></svg>Continuar no mapa
+        </button>
+      </section>
+
+      <!-- Ação principal -->
+      <section>
+        <button id="btn-open-new-day" type="button"
+          class="w-full inline-flex items-center justify-center gap-2 px-5 py-4 text-center rounded-2xl bg-emerald-600 text-white text-base font-bold tracking-wide shadow-sm hover:bg-emerald-700 active:bg-emerald-800 transition">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2Z"/></svg><span>NOVO DIA</span>
+        </button>
+      </section>
+
+      <!-- Resumo dos dias anteriores -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-bold text-slate-900">Dias anteriores de vacinação</h2>
+          <span id="sessions-count-label" class="text-xs text-slate-500">0 sessões</span>
+        </div>
+        <div id="sessions-list" class="text-sm text-slate-500 py-2">
+          Nenhum dia registrado ainda. Clique em <strong>+ Novo dia de trabalho</strong> para começar.
+        </div>
+      </section>
+    </main>
+
+    <!-- ========================================================= -->
+    <!-- MODAL: NOVO DIA DE TRABALHO                               -->
+    <!-- ========================================================= -->
+    <div id="new-day-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4 no-print">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md p-5 space-y-4">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Novo dia de trabalho</h2>
+            <p class="text-xs text-slate-500">Defina a data e a comunidade. O mapa abrirá em seguida.</p>
+          </div>
+          <button id="btn-close-new-day" type="button"
+            class="px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100">
+            Cancelar
+          </button>
+        </div>
+
+        <div class="space-y-3">
+          <div>
+            <label for="modal-work-date" class="block text-xs font-semibold text-slate-700 mb-1">Data do trabalho</label>
+            <input id="modal-work-date" type="date"
+              class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label for="modal-work-locality" class="block text-xs font-semibold text-slate-700 mb-1">Localidade a ser trabalhada</label>
+            <input id="modal-work-locality" type="text" list="locality-datalist" placeholder="Ex.: Sítio Serra Nova ou Centro"
+              class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <datalist id="locality-datalist"></datalist>
+            <p class="text-[11px] text-slate-500 mt-1">Se a localidade estiver no mapa, o aplicativo aproxima direto nela.</p>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-1">
+          <button id="btn-start-work-day" type="button"
+            class="px-4 py-2.5 text-sm font-bold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 transition">
+            Abrir mapa e iniciar
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- TELA 2: CAMPO (Mapa da sessão ativa)                      -->
+    <!-- ========================================================= -->
+    <section id="view-field" class="hidden space-y-3 no-print">
+      <!-- Barra fixa da sessão -->
+      <header class="bg-white rounded-2xl border border-slate-200 shadow-sm p-3 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <button id="btn-back-home-from-field" type="button"
+              class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 transition whitespace-nowrap">
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2Z"/></svg>Início
+            </button>
+            <div class="min-w-0">
+              <div id="field-session-title" class="text-sm font-bold text-slate-900 truncate">Sessão ativa</div>
+              <div id="field-session-subtitle" class="text-[11px] text-slate-500 truncate"></div>
+            </div>
+          </div>
+          <span id="status-badge" class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">Pronto</span>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <div class="bg-emerald-50 border border-emerald-200 rounded-xl py-1.5 px-2 text-center">
+            <div id="count-houses" class="text-base font-bold text-emerald-800">0</div>
+            <div class="text-[10px] text-emerald-700">Casas (dia)</div>
+          </div>
+          <div class="bg-sky-50 border border-sky-200 rounded-xl py-1.5 px-2 text-center">
+            <div id="count-dogs" class="text-base font-bold text-sky-800">0</div>
+            <div class="text-[10px] text-sky-700">Cães (dia)</div>
+          </div>
+          <div class="bg-amber-50 border border-amber-200 rounded-xl py-1.5 px-2 text-center">
+            <div id="count-cats" class="text-base font-bold text-amber-800">0</div>
+            <div class="text-[10px] text-amber-700">Gatos (dia)</div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Barra de ferramentas essenciais do mapa -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-2.5 space-y-2">
+        <div class="flex flex-wrap gap-1.5 items-center">
+          <button id="btn-gps" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-800 text-white hover:bg-slate-900 transition">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm8.94 3A8.99 8.99 0 0 0 13 3.06V1h-2v2.06A8.99 8.99 0 0 0 3.06 11H1v2h2.06A8.99 8.99 0 0 0 11 20.94V23h2v-2.06A8.99 8.99 0 0 0 20.94 13H23v-2h-2.06ZM12 19a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg>Iniciar GPS
+          </button>
+          <button id="btn-add-mode" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 transition">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C8.14 2 5 5.14 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.86-3.14-7-7-7Zm4 8h-3v3h-2v-3H8V8h3V5h2v3h3v2Z"/></svg>Marcar casa manual
+          </button>
+          <button id="btn-multi-mode" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-100 transition">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18 7l-1.41-1.41-6.34 6.34 1.41 1.41L18 7Zm4.24-1.41L11.66 16.17 7.48 12l-1.41 1.41L11.66 19l12-12-1.42-1.41ZM.41 13.41 6 19l1.41-1.41L1.83 12 .41 13.41Z"/></svg>Seleção múltipla
+          </button>
+          <button id="btn-load-viewport" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-xl border border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100 transition">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08a6 6 0 1 1-1.42-6.23L13 11h7V4l-2.35 2.35Z"/></svg>Atualizar área visível
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center gap-1">
+              <label for="basemap-select" class="text-[11px] font-semibold text-slate-600">Mapa:</label>
+              <select id="basemap-select"
+                class="text-xs px-2 py-1 rounded-lg border border-slate-300 bg-white text-slate-800 max-w-[180px]">
+                <option value="osm_vector">OSM Vetorial (offline)</option>
+                <option value="osm_tiles">OSM Oficial (online)</option>
+                <option value="sentinel2">Sentinel-2 Satélite (10 m)</option>
+              </select>
+            </div>
+            <div class="flex items-center gap-1">
+              <label for="locality-select" class="text-[11px] font-semibold text-slate-600">Ir para:</label>
+              <select id="locality-select"
+                class="text-xs px-2 py-1 rounded-lg border border-slate-300 bg-white text-slate-800 max-w-[165px]">
+                <option value="">Carregue o município...</option>
+              </select>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-[10px] text-slate-600">
+            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-slate-400"></span>Pendente</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-600"></span>Vacinada</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-500"></span>Sem animal</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-600"></span>Recusou</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-violet-600"></span>Não res.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Barra de ação em lote -->
+      <div id="bulk-bar" class="hidden rounded-2xl border-2 border-indigo-500 bg-indigo-50 px-3.5 py-2.5 shadow-sm flex flex-wrap items-center justify-between gap-2">
+        <div class="text-xs font-semibold text-indigo-950">
+          <span id="bulk-count">0</span> selecionado(s)
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" data-bulk-status="non_residential"
+            class="bulk-apply-btn px-2.5 py-1 text-xs font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-700">Não residencial</button>
+          <button type="button" data-bulk-status="unvisited"
+            class="bulk-apply-btn px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-600 text-white hover:bg-slate-700">Não visitada</button>
+          <button type="button" data-bulk-status="no_animals"
+            class="bulk-apply-btn px-2.5 py-1 text-xs font-semibold rounded-lg bg-amber-500 text-white hover:bg-amber-600">Sem animais</button>
+          <button type="button" data-bulk-status="refused"
+            class="bulk-apply-btn px-2.5 py-1 text-xs font-semibold rounded-lg bg-rose-600 text-white hover:bg-rose-700">Recusou/Fechada</button>
+          <button type="button" id="btn-bulk-clear"
+            class="px-2.5 py-1 text-xs font-medium rounded-lg border border-indigo-300 bg-white text-indigo-900">Limpar</button>
+        </div>
+      </div>
+
+      <!-- Mapa -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div id="map"></div>
+        <div class="px-3 py-1.5 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-600 flex flex-wrap justify-between gap-2">
+          <span id="gps-track-info">Rota GPS salva: 0 ponto(s)</span>
+          <span id="zoom-indicator">Zoom: 13</span>
+        </div>
+      </div>
+
+      <!-- Painel de registro da casa selecionada -->
+      <div id="record-panel" class="hidden bg-white rounded-2xl border-2 border-blue-500 shadow-md p-4 space-y-3.5">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h2 id="panel-title" class="text-base font-bold text-slate-900">Registro do imóvel</h2>
+            <p id="panel-subtitle" class="text-xs text-slate-500"></p>
+          </div>
+          <button id="btn-close-panel" type="button"
+            class="px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100">
+            Fechar
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5" id="status-buttons">
+          <button type="button" data-status="unvisited"
+            class="status-btn px-2 py-2 text-xs font-medium rounded-xl border border-slate-300 bg-white text-slate-700">Não visitada</button>
+          <button type="button" data-status="vaccinated"
+            class="status-btn px-2 py-2 text-xs font-medium rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800">Vacinada</button>
+          <button type="button" data-status="no_animals"
+            class="status-btn px-2 py-2 text-xs font-medium rounded-xl border border-amber-300 bg-amber-50 text-amber-800">Sem animais</button>
+          <button type="button" data-status="refused"
+            class="status-btn px-2 py-2 text-xs font-medium rounded-xl border border-rose-300 bg-rose-50 text-rose-800">Recusou/Fechada</button>
+          <button type="button" data-status="non_residential"
+            class="status-btn px-2 py-2 text-xs font-medium rounded-xl border border-violet-300 bg-violet-50 text-violet-800">Não residencial</button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="bg-sky-50 border border-sky-200 rounded-xl p-2.5">
+            <div class="text-xs font-semibold text-sky-900 mb-1.5 text-center">Cães vacinados</div>
+            <div class="flex items-center justify-center gap-3">
+              <button type="button" id="dog-minus" class="w-9 h-9 rounded-full bg-white border border-sky-300 text-sky-800 font-bold text-lg">−</button>
+              <span id="dog-value" class="text-2xl font-bold text-sky-900 w-8 text-center">0</span>
+              <button type="button" id="dog-plus" class="w-9 h-9 rounded-full bg-sky-600 text-white font-bold text-lg">+</button>
+            </div>
+          </div>
+          <div class="bg-amber-50 border border-amber-200 rounded-xl p-2.5">
+            <div class="text-xs font-semibold text-amber-900 mb-1.5 text-center">Gatos vacinados</div>
+            <div class="flex items-center justify-center gap-3">
+              <button type="button" id="cat-minus" class="w-9 h-9 rounded-full bg-white border border-amber-300 text-amber-800 font-bold text-lg">−</button>
+              <span id="cat-value" class="text-2xl font-bold text-amber-900 w-8 text-center">0</span>
+              <button type="button" id="cat-plus" class="w-9 h-9 rounded-full bg-amber-500 text-white font-bold text-lg">+</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 flex items-center justify-between text-xs">
+          <span class="font-semibold text-slate-700">Total vacinado nesta casa:</span>
+          <span id="house-total-value" class="text-base font-bold text-emerald-700">0</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label for="input-ref" class="block text-xs font-semibold text-slate-700 mb-1">Nome do morador</label>
+            <input id="input-ref" type="text" placeholder="Nome do morador"
+              class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label for="input-notes" class="block text-xs font-semibold text-slate-700 mb-1">Observações</label>
+            <div class="flex items-center gap-1.5">
+              <input id="input-notes" type="text" placeholder="Ex.: suspeita de doença, retornar à tarde"
+                class="flex-1 min-w-0 px-3 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <label for="input-record-photos" title="Adicionar foto (até 4 por imóvel)" aria-label="Adicionar foto"
+                class="cursor-pointer p-2 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 transition shrink-0">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 2 7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9Zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10Zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/></svg>
+              </label>
+              <input id="input-record-photos" type="file" accept="image/*" capture="environment" multiple class="hidden" />
+            </div>
+            <p class="text-[11px] text-slate-500 mt-1">Use para anotações e fotos (ex.: suspeitas de doenças nos animais). As fotos vão para o relatório final.</p>
+            <div id="record-photos-preview" class="flex flex-wrap gap-2 mt-1.5"></div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label for="input-record-date" class="block text-xs font-semibold text-slate-700 mb-1">Data do trabalho</label>
+            <input id="input-record-date" type="date"
+              class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label for="input-record-locality" class="block text-xs font-semibold text-slate-700 mb-1">Localidade trabalhada</label>
+            <input id="input-record-locality" type="text" list="locality-datalist"
+              class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+        </div>
+
+        <p id="record-error-msg" role="alert" class="hidden text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></p>
+
+        <div class="flex flex-wrap gap-2 justify-between items-center">
+          <button type="button" id="btn-delete-record"
+            class="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium rounded-xl border border-rose-300 text-rose-700 hover:bg-rose-50">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12ZM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4Z"/></svg>Excluir registro
+          </button>
+          <button type="button" id="btn-save-record"
+            class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7l-4-4Zm-5 16a3 3 0 1 1 0-6 3 3 0 0 1 0 6Zm3-10H5V5h10v4Z"/></svg>Salvar registro
+          </button>
+        </div>
+      </div>
+
+      <!-- Botão final para encerrar o dia e gerar tabela PDF / PNG -->
+      <div class="pt-1">
+        <button id="btn-finish-day" type="button"
+          class="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 text-sm sm:text-base font-bold rounded-2xl bg-slate-900 text-white shadow-sm hover:bg-slate-800 transition">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-2 15-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9Z"/></svg><span>Encerrar dia e gerar tabela (PDF / PNG)</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TELA 3: CONFIGURAÇÕES E MAPA OFFLINE                      -->
+    <!-- ========================================================= -->
+    <section id="view-settings" class="hidden space-y-4 no-print">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">Configurações e Mapa Offline</h2>
+          <p class="text-xs text-slate-500">Município, cache no aparelho, backup e privacidade</p>
+        </div>
+        <button id="btn-back-home-from-settings" type="button"
+          class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2Z"/></svg>Início
+        </button>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3.5">
+        <h3 class="inline-flex items-center gap-1.5 text-sm font-bold text-slate-900"><svg class="w-4 h-4 shrink-0 text-blue-600" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8Zm-5.5 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z"/></svg>Aparência e Personalização</h3>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="pref-theme" class="block text-xs font-semibold text-slate-700 mb-1">Tema do aplicativo</label>
+            <select id="pref-theme"
+              class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="light">Claro (padrão)</option>
+              <option value="dark">Escuro</option>
+              <option value="auto">Automático (sistema)</option>
+            </select>
+          </div>
+          <div>
+            <label for="pref-font-size" class="block text-xs font-semibold text-slate-700 mb-1">Tamanho do texto</label>
+            <select id="pref-font-size"
+              class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="normal">Normal</option>
+              <option value="large">Grande (melhor sob o sol)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="pref-map-height" class="block text-xs font-semibold text-slate-700 mb-1">Altura do mapa</label>
+            <select id="pref-map-height"
+              class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="normal">Padrão (460px)</option>
+              <option value="tall">Expandida (600px)</option>
+            </select>
+          </div>
+          <div>
+            <label for="pref-gps-color" class="block text-xs font-semibold text-slate-700 mb-1">Cor da linha do GPS</label>
+            <select id="pref-gps-color"
+              class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="#2563eb">Azul</option>
+              <option value="#059669">Verde</option>
+              <option value="#ea580c">Laranja</option>
+              <option value="#e11d48">Vermelho</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <div>
+            <label for="pref-agent-name" class="block text-xs font-semibold text-slate-700 mb-1">Nome do vacinador / equipe (para o relatório)</label>
+            <input id="pref-agent-name" type="text" placeholder="Ex.: João Silva — Equipe 2"
+              class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label for="pref-campaign-name" class="block text-xs font-semibold text-slate-700 mb-1">Órgão / campanha (para o relatório)</label>
+            <input id="pref-campaign-name" type="text" placeholder="Ex.: Campanha Antirrábica Animal"
+              class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+        </div>
+
+        <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer pt-1">
+          <input id="pref-hide-nonres" type="checkbox" class="w-4 h-4 rounded accent-violet-600" />
+          <span>Ocultar imóveis marcados como <strong>Não residencial</strong> no mapa para reduzir poluição visual</span>
+        </label>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+        <h3 class="text-sm font-bold text-slate-900">Município (Brasil)</h3>
+        <div class="flex flex-wrap gap-2">
+          <input id="input-municipality" type="text" value="São José de Piranhas, PB" placeholder="Ex.: Cajazeiras, PB"
+            class="flex-1 min-w-[200px] px-3 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <button id="btn-search-municipality" type="button"
+            class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-xl bg-blue-600 text-white hover:bg-blue-700">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5Zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14Z"/></svg>Buscar e baixar
+          </button>
+        </div>
+        <div id="municipality-results" class="hidden flex flex-wrap gap-1.5"></div>
+        <div class="text-xs text-slate-600 flex flex-wrap gap-3 pt-1">
+          <span>Edifícios: <strong id="stat-buildings">0</strong></span>
+          <span>Estradas: <strong id="stat-roads">0</strong></span>
+          <span>Localidades: <strong id="stat-localities">0</strong></span>
+        </div>
+        <button id="btn-load-municipality" type="button"
+          class="px-3 py-2 text-xs font-semibold rounded-xl border border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100">
+          Atualizar cache offline do município atual
+        </button>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">Camadas de mapas externos (offline)</h3>
+            <p class="text-xs text-slate-500">Adicione KMZ, KML, GeoJSON, GPX ou CSV — incluindo arquivos do <strong>Google Open Buildings v3</strong> (polígonos WKT e coluna <code>confidence</code>).</p>
+          </div>
+          <label for="input-custom-map"
+            class="inline-flex items-center gap-1.5 cursor-pointer px-3.5 py-2 text-xs font-bold rounded-xl bg-teal-600 text-white hover:bg-teal-700 transition whitespace-nowrap">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m11.99 18.54-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74ZM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16Z"/></svg>Adicionar mapa
+          </label>
+          <input id="input-custom-map" type="file" accept=".kmz,.kml,.geojson,.json,.gpx,.csv" multiple class="hidden" />
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-bold text-slate-800">Google Open Buildings v3 (importação CSV/GeoJSON)</span>
+            <button id="btn-copy-colab-ob" type="button"
+              class="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-teal-300 bg-white text-teal-800 hover:bg-teal-50 transition">
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1Zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Zm0 16H8V7h11v14Z"/></svg>Copiar script Colab
+            </button>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-700">
+            <label class="inline-flex items-center gap-1.5">
+              <span>Confiança mínima:</span>
+              <select id="ob-min-conf" class="text-[11px] px-1.5 py-1 rounded border border-slate-300 bg-white text-slate-800">
+                <option value="0.65">&ge; 0,65</option>
+                <option value="0.70">&ge; 0,70</option>
+                <option value="0.75">&ge; 0,75</option>
+                <option value="0.80" selected>&ge; 0,80 (recomendado)</option>
+                <option value="0.85">&ge; 0,85</option>
+                <option value="0.90">&ge; 0,90</option>
+              </select>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer">
+              <input id="ob-clip-map" type="checkbox" class="rounded border-slate-300 text-teal-600 focus:ring-teal-500" />
+              <span>Recortar à área visível do mapa</span>
+            </label>
+          </div>
+          <p class="text-[11px] text-slate-500 leading-snug">
+            O script Colab baixa e recorta apenas os edifícios do município selecionado em GeoJSON pronto para enviar acima.
+            Fontes oficiais:
+            <a href="https://sites.research.google/gr/open-buildings/" target="_blank" rel="noopener noreferrer" class="underline text-teal-700">Google Open Buildings v3</a>
+            &middot;
+            <a href="https://source.coop/vida/google-microsoft-open-buildings" target="_blank" rel="noopener noreferrer" class="underline text-teal-700">Google + Microsoft (VIDA)</a>
+          </p>
+        </div>
+        <div id="custom-layers-list" class="text-xs text-slate-500 pt-1">
+          Nenhuma camada externa adicionada ainda.
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+        <h3 class="text-sm font-bold text-slate-900">Backup e dados locais</h3>
+        <div class="flex flex-wrap gap-2">
+          <button id="btn-export-geojson" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl bg-sky-600 text-white hover:bg-sky-700">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 20h14v-2H5v2ZM19 9h-4V3H9v6H5l7 7 7-7Z"/></svg>Exportar GPS (GeoJSON)
+          </button>
+          <button id="btn-export-backup" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7l-4-4Zm-5 16a3 3 0 1 1 0-6 3 3 0 0 1 0 6Zm3-10H5V5h10v4Z"/></svg>Backup JSON
+          </button>
+          <label for="input-restore-backup"
+            class="inline-flex items-center gap-1.5 cursor-pointer px-3 py-2 text-xs font-medium rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 16h6v-6h4l-7-7-7 7h4v6Zm-4 2h14v2H5v-2Z"/></svg>Restaurar JSON
+          </label>
+          <input id="input-restore-backup" type="file" accept="application/json,.json" class="hidden" />
+        </div>
+        <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+          <button id="btn-clear-gps" type="button"
+            class="px-3 py-2 text-xs font-medium rounded-xl border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100">
+            Limpar rota GPS
+          </button>
+          <button id="btn-clear-cache" type="button"
+            class="px-3 py-2 text-xs font-medium rounded-xl border border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100">
+            Apagar cache offline
+          </button>
+          <button id="btn-wipe-records" type="button"
+            class="px-3 py-2 text-xs font-semibold rounded-xl bg-rose-600 text-white hover:bg-rose-700">
+            Apagar todos os registros
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TELA 4: RELATÓRIO EM TABELA (PDF / PNG)                   -->
+    <!-- ========================================================= -->
+    <section id="view-report" class="hidden space-y-4">
+      <div class="no-print bg-white rounded-2xl border border-slate-200 shadow-sm p-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap gap-2">
+          <button id="btn-back-home-from-report" type="button"
+            class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2Z"/></svg>Início
+          </button>
+          <button id="btn-back-field-from-report" type="button"
+            class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m20.5 3-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5c0-.28-.22-.5-.5-.5ZM15 19l-6-2.11V5l6 2.11V19Z"/></svg>Voltar ao mapa
+          </button>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button id="btn-download-png" type="button"
+            class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 transition">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 20h14v-2H5v2ZM19 9h-4V3H9v6H5l7 7 7-7Z"/></svg>Baixar tabela (PNG)
+          </button>
+          <button id="btn-print-pdf" type="button"
+            class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-blue-600 text-white hover:bg-blue-700 transition">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 8H5c-1.66 0-3 1.34-3 3v6h4v4h12v-4h4v-6c0-1.66-1.34-3-3-3Zm-3 11H8v-5h8v5Zm3-7c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1Zm-1-9H6v4h12V3Z"/></svg>Salvar / Imprimir (PDF)
+          </button>
+        </div>
+      </div>
+
+      <article id="report-card" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+        <div class="border-b-2 border-slate-900 pb-3 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 class="text-xl font-bold text-slate-900">Relatório de Vacinação Animal</h2>
+            <p id="report-subtitle" class="text-xs text-slate-600 mt-0.5"></p>
+          </div>
+          <div id="report-generated-at" class="text-[11px] text-slate-500"></div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs sm:text-sm border-collapse">
+            <thead>
+              <tr class="bg-slate-900 text-white text-left">
+                <th class="px-2.5 py-2 border border-slate-300">Data</th>
+                <th class="px-2.5 py-2 border border-slate-300">Localidade</th>
+                <th class="px-2.5 py-2 border border-slate-300">Nome do morador</th>
+                <th class="px-2.5 py-2 border border-slate-300">Situação</th>
+                <th class="px-2.5 py-2 border border-slate-300 text-center">Cães</th>
+                <th class="px-2.5 py-2 border border-slate-300 text-center">Gatos</th>
+                <th class="px-2.5 py-2 border border-slate-300 text-center">Total</th>
+              </tr>
+            </thead>
+            <tbody id="report-tbody"></tbody>
+            <tfoot id="report-tfoot"></tfoot>
+          </table>
+        </div>
+
+        <div id="report-photos-section" class="hidden pt-4 border-t border-slate-200 space-y-3">
+          <h3 class="text-sm font-bold text-slate-900">Registro fotográfico (observações / suspeitas)</h3>
+          <div id="report-photos-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        </div>
+      </article>
+    </section>
+  </div>
+
+  <script>
+    // 1. Constantes e estado
+    const STORAGE_KEY = "vacinapet_sjp_records";
+    const GPS_STORAGE_KEY = "vacinapet_sjp_gps_track";
+    const ACTIVE_SESSION_KEY = "vacinapet_active_session";
+    const PREFS_KEY = "vacinapet_user_prefs";
+    const IDB_NAME = "vacinapet_offline_db";
+    const IDB_STORE = "osm_cache";
+    const IDB_CUSTOM_STORE = "custom_layers";
+    const IDB_PHOTOS_STORE = "record_photos";
+    const IDB_KEY_MUNICIPALITY = "sao_jose_de_piranhas_full";
+    const CUSTOM_LAYER_COLORS = ["#0f766e", "#9333ea", "#ea580c", "#0284c7", "#be123c", "#4f46e5"];
+
+    const STATUS_META = {
+      unvisited: { label: "Não visitada", color: "#64748b", fill: "#cbd5e1" },
+      vaccinated: { label: "Vacinada", color: "#059669", fill: "#34d399" },
+      no_animals: { label: "Sem animais", color: "#d97706", fill: "#fbbf24" },
+      refused: { label: "Recusou/Fechada", color: "#e11d48", fill: "#fb7185" },
+      non_residential: { label: "Não residencial", color: "#7c3aed", fill: "#ddd6fe" }
+    };
+
+    const NON_RESIDENTIAL_BUILDINGS = new Set([
+      "school", "kindergarten", "university", "college",
+      "church", "chapel", "cathedral", "mosque", "temple", "religious",
+      "hospital", "clinic", "civic", "public", "government", "fire_station", "police",
+      "commercial", "retail", "supermarket", "kiosk", "office", "hotel",
+      "industrial", "warehouse", "manufacture", "service", "transformer_tower",
+      "barn", "stable", "cowshed", "sty", "greenhouse", "silo", "shed", "garage", "garages", "carport",
+      "ruins", "abandoned", "construction", "toilets", "roof", "stadium", "sports_hall", "grandstand"
+    ]);
+
+    const PLACE_HIERARCHY = {
+      city:              { priority: 1, minZoom: 0,  baseSize: 15, major: true },
+      town:              { priority: 2, minZoom: 0,  baseSize: 14, major: true },
+      village:           { priority: 3, minZoom: 12, baseSize: 12, major: true },
+      suburb:            { priority: 4, minZoom: 13, baseSize: 11.5, major: false },
+      hamlet:            { priority: 5, minZoom: 14, baseSize: 11, major: false },
+      neighbourhood:     { priority: 6, minZoom: 14, baseSize: 10.5, major: false },
+      isolated_dwelling: { priority: 7, minZoom: 15, baseSize: 10, major: false },
+      locality:          { priority: 8, minZoom: 15, baseSize: 10, major: false },
+      farm:              { priority: 9, minZoom: 16, baseSize: 9.5, major: false }
+    };
+
+    function getTodayIsoDate() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    }
+
+    function formatDateBr(isoDate) {
+      if (!isoDate || typeof isoDate !== "string") return "";
+      const m = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      return m ? `${m[3]}/${m[2]}/${m[1]}` : isoDate;
+    }
+
+    function loadJsonStorage(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function saveJsonStorage(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (e) {
+        // Ignora erro caso armazenamento esteja indisponível
+      }
+    }
+
+    let records = loadJsonStorage(STORAGE_KEY, {});
+    let gpsCoords = loadJsonStorage(GPS_STORAGE_KEY, []);
+    let activeSession = loadJsonStorage(ACTIVE_SESSION_KEY, null);
+    let userPrefs = Object.assign({
+      theme: "light",
+      fontSize: "normal",
+      mapHeight: "normal",
+      gpsColor: "#2563eb",
+      agentName: "",
+      campaignName: "",
+      hideNonRes: false,
+      baseMap: "osm_vector"
+    }, loadJsonStorage(PREFS_KEY, {})); // { date, locality } | null
+    let activeMunicipality = { name: "São José de Piranhas, PB", osmId: null };
+    let currentReportFilter = null; // null = geral, { date, locality } = sessão específica
+    let lastReportRows = [];
+    let lastReportTitle = "Geral";
+
+    let buildingLayers = new Map();
+    let extractedLocalities = [];
+    let selectedId = null;
+    let pendingRecordMeta = null;
+    let draftStatus = "unvisited";
+    let draftDogs = 0;
+    let draftCats = 0;
+    let addManualMode = false;
+    let multiSelectMode = false;
+    let multiSelectedIds = new Set();
+    let multiSelectedMeta = new Map();
+    let gpsWatchId = null;
+    let gpsMarker = null;
+    let gpsPathLine = null;
+    let manualCounter = Object.keys(records).filter(k => k.startsWith("manual-")).length;
+    let pendingConfirmAction = null;
+    let pendingConfirmTimer = null;
+
+    // 2. Navegação entre telas (Início / Campo / Configurações / Relatório)
+    function showView(viewName) {
+      const views = ["home", "field", "settings", "report"];
+      views.forEach(v => {
+        document.getElementById("view-" + v).classList.toggle("hidden", v !== viewName);
+      });
+      if (viewName === "field") {
+        setTimeout(() => {
+          map.invalidateSize();
+          updateLayerVisibilityByZoom();
+        }, 60);
+      }
+      if (viewName === "home") {
+        renderHomeScreen();
+      }
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    // 3. IndexedDB offline
+    function openOfflineDb() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) {
+          reject(new Error("IndexedDB indisponível"));
+          return;
+        }
+        const req = indexedDB.open(IDB_NAME, 3);
+        req.onupgradeneeded = () => {
+          if (!req.result.objectStoreNames.contains(IDB_STORE)) {
+            req.result.createObjectStore(IDB_STORE);
+          }
+          if (!req.result.objectStoreNames.contains(IDB_CUSTOM_STORE)) {
+            req.result.createObjectStore(IDB_CUSTOM_STORE, { keyPath: "id" });
+          }
+          if (!req.result.objectStoreNames.contains(IDB_PHOTOS_STORE)) {
+            req.result.createObjectStore(IDB_PHOTOS_STORE, { keyPath: "recordId" });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveOsmCache(elements, municipalityInfo) {
+      const mInfo = municipalityInfo || activeMunicipality;
+      try {
+        const db = await openOfflineDb();
+        const savedAt = new Date().toISOString();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, "readwrite");
+          tx.objectStore(IDB_STORE).put({ elements, savedAt, municipality: mInfo }, IDB_KEY_MUNICIPALITY);
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error);
+        });
+        updateCacheBadge(savedAt, elements.length, mInfo.name);
+      } catch (e) {
+        document.getElementById("cache-badge").textContent = "Cache indisponível";
+      }
+    }
+
+    async function loadOsmCache() {
+      try {
+        const db = await openOfflineDb();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, "readonly");
+          const req = tx.objectStore(IDB_STORE).get(IDB_KEY_MUNICIPALITY);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => reject(req.error);
+        });
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function clearOsmCache() {
+      try {
+        const db = await openOfflineDb();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, "readwrite");
+          tx.objectStore(IDB_STORE).delete(IDB_KEY_MUNICIPALITY);
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error);
+        });
+        updateCacheBadge(null, 0);
+      } catch (e) {}
+    }
+
+    function updateCacheBadge(isoDate, count, muniName) {
+      const badge = document.getElementById("cache-badge");
+      if (muniName) {
+        document.getElementById("home-municipality-label").textContent = muniName;
+      }
+      if (!isoDate) {
+        badge.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-600";
+        badge.textContent = "Cache: vazio";
+        return;
+      }
+      const d = new Date(isoDate);
+      const formatted = d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      badge.className = "text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800";
+      badge.textContent = `Offline: ${formatted}`;
+      badge.title = `${muniName || ""} — ${count || 0} elementos`;
+    }
+
+    function updateOnlineStatus() {
+      const badge = document.getElementById("net-badge");
+      if (navigator.onLine) {
+        badge.className = "text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800";
+        badge.textContent = "Online";
+      } else {
+        badge.className = "text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800";
+        badge.textContent = "Offline";
+      }
+    }
+
+    window.addEventListener("online", updateOnlineStatus);
+    window.addEventListener("offline", updateOnlineStatus);
+
+    // 4. Utilitários gerais
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = String(text || "");
+      return div.innerHTML;
+    }
+
+    function slugify(name) {
+      return String(name || "relatorio")
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "")
+        .slice(0, 40) || "relatorio";
+    }
+
+    function showFeedback(message, type = "info") {
+      const box = document.getElementById("feedback-box");
+      const styles = {
+        info: "bg-blue-50 border-blue-200 text-blue-800",
+        success: "bg-emerald-50 border-emerald-200 text-emerald-800",
+        warn: "bg-amber-50 border-amber-200 text-amber-800",
+        error: "bg-rose-50 border-rose-200 text-rose-800"
+      };
+      box.className = "no-print rounded-xl border px-3.5 py-2.5 text-sm " + (styles[type] || styles.info);
+      box.textContent = message;
+      box.classList.remove("hidden");
+    }
+
+    function setBadge(text) {
+      document.getElementById("status-badge").textContent = text;
+    }
+
+    function saveRecordsToStorage() {
+      saveJsonStorage(STORAGE_KEY, records);
+      if (typeof refreshRegisteredLayer === "function") refreshRegisteredLayer();
+    }
+
+    function saveGpsToStorage() {
+      saveJsonStorage(GPS_STORAGE_KEY, gpsCoords);
+      document.getElementById("gps-track-info").textContent = `Rota GPS salva: ${gpsCoords.length} ponto(s)`;
+    }
+
+    function saveActiveSession(session) {
+      activeSession = session;
+      saveJsonStorage(ACTIVE_SESSION_KEY, activeSession);
+    }
+
+    function triggerDownload(filename, content, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function requireTwoClickConfirm(btn, actionKey, confirmText, normalText, callback) {
+      if (pendingConfirmAction === actionKey) {
+        clearTimeout(pendingConfirmTimer);
+        pendingConfirmAction = null;
+        btn.textContent = normalText;
+        callback();
+        return;
+      }
+      pendingConfirmAction = actionKey;
+      btn.textContent = confirmText;
+      clearTimeout(pendingConfirmTimer);
+      pendingConfirmTimer = setTimeout(() => {
+        if (pendingConfirmAction === actionKey) {
+          pendingConfirmAction = null;
+          btn.textContent = normalText;
+        }
+      }, 4500);
+    }
+
+    function detectNonResidentialType(tags) {
+      if (!tags) return false;
+      const b = String(tags.building || "").toLowerCase();
+      if (NON_RESIDENTIAL_BUILDINGS.has(b)) return true;
+      if (!["house", "residential", "apartments", "detached", "semidetached_house", "terrace", "bungalow", "farm"].includes(b)) {
+        if (tags.amenity || tags.shop || tags.office || tags.industrial || tags.craft) return true;
+      }
+      return false;
+    }
+
+    // 5. Renderização da Tela Inicial (Menu + Sessões anteriores)
+    function getManualEntries() {
+      return Object.values(records).filter(r => !r.autoDetected);
+    }
+
+    function getSessionEntries(session) {
+      if (!session) return getManualEntries();
+      return getManualEntries().filter(r => {
+        const rd = r.workDate || (r.updatedAt || "").slice(0, 10);
+        const rl = (r.locality || "").trim().toLowerCase();
+        return rd === session.date && rl === (session.locality || "").trim().toLowerCase();
+      });
+    }
+
+    function renderHomeScreen() {
+      const entries = getManualEntries();
+      const totalHouses = entries.filter(r => r.status !== "unvisited" && r.status !== "non_residential").length;
+      const totalDogs = entries.reduce((s, r) => s + (Number(r.dogs) || 0), 0);
+      const totalCats = entries.reduce((s, r) => s + (Number(r.cats) || 0), 0);
+
+      // Agrupa por Data + Localidade
+      const groupsMap = new Map();
+      entries.forEach(r => {
+        const date = r.workDate || (r.updatedAt || "").slice(0, 10) || getTodayIsoDate();
+        const locality = (r.locality || "").trim() || "Sem localidade";
+        const key = `${date}||${locality.toLowerCase()}`;
+        if (!groupsMap.has(key)) {
+          groupsMap.set(key, { date, locality, houses: 0, dogs: 0, cats: 0, totalRecords: 0 });
+        }
+        const g = groupsMap.get(key);
+        g.totalRecords += 1;
+        if (r.status !== "unvisited" && r.status !== "non_residential") g.houses += 1;
+        g.dogs += Number(r.dogs) || 0;
+        g.cats += Number(r.cats) || 0;
+      });
+
+      const groups = [...groupsMap.values()].sort((a, b) => {
+        if (a.date !== b.date) return b.date.localeCompare(a.date);
+        return a.locality.localeCompare(b.locality, "pt-BR");
+      });
+
+      document.getElementById("home-total-days").textContent = groups.length;
+      document.getElementById("home-total-houses").textContent = totalHouses;
+      document.getElementById("home-total-dogs").textContent = totalDogs;
+      document.getElementById("home-total-cats").textContent = totalCats;
+      document.getElementById("sessions-count-label").textContent =
+        groups.length + (groups.length === 1 ? " sessão" : " sessões");
+
+      // Cartão de sessão em andamento
+      const activeCard = document.getElementById("active-session-card");
+      if (activeSession && activeSession.date) {
+        const sEntries = getSessionEntries(activeSession);
+        const sHouses = sEntries.filter(r => r.status !== "unvisited" && r.status !== "non_residential").length;
+        const sDogs = sEntries.reduce((s, r) => s + (Number(r.dogs) || 0), 0);
+        const sCats = sEntries.reduce((s, r) => s + (Number(r.cats) || 0), 0);
+        document.getElementById("active-session-title").textContent =
+          `${activeSession.locality || "Sem localidade"} · ${formatDateBr(activeSession.date)}`;
+        document.getElementById("active-session-stats").textContent =
+          `${sHouses} casa(s) · ${sDogs} cão(ães) · ${sCats} gato(s)`;
+        activeCard.classList.remove("hidden");
+      } else {
+        activeCard.classList.add("hidden");
+      }
+
+      const listEl = document.getElementById("sessions-list");
+      if (groups.length === 0) {
+        listEl.innerHTML = 'Nenhum dia registrado ainda. Clique em <strong>+ Novo dia de trabalho</strong> para começar.';
+        return;
+      }
+
+      listEl.innerHTML = groups.map((g, idx) => `
+        <div class="flex flex-wrap items-center justify-between gap-2 py-2.5 border-b border-slate-100 last:border-b-0">
+          <div class="min-w-0">
+            <div class="font-semibold text-slate-900">${escapeHtml(g.locality)}</div>
+            <div class="text-xs text-slate-500">
+              ${escapeHtml(formatDateBr(g.date))} · ${g.houses} casa(s) · Cães: <strong>${g.dogs}</strong> · Gatos: <strong>${g.cats}</strong> · Total: <strong class="text-emerald-700">${g.dogs + g.cats}</strong>
+            </div>
+          </div>
+          <div class="flex gap-1.5">
+            <button type="button" data-open-session="${idx}"
+              class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100">
+              Abrir mapa
+            </button>
+            <button type="button" data-report-session="${idx}"
+              class="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700">
+              Tabela PDF/PNG
+            </button>
+          </div>
+        </div>
+      `).join("");
+
+      listEl.querySelectorAll("[data-open-session]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const g = groups[Number(btn.getAttribute("data-open-session"))];
+          if (g) startFieldSession(g.date, g.locality === "Sem localidade" ? "" : g.locality);
+        });
+      });
+
+      listEl.querySelectorAll("[data-report-session]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const g = groups[Number(btn.getAttribute("data-report-session"))];
+          if (g) openReportView({ date: g.date, locality: g.locality === "Sem localidade" ? "" : g.locality });
+        });
+      });
+    }
+
+    function updateFieldHeader() {
+      if (activeSession) {
+        document.getElementById("field-session-title").textContent = activeSession.locality || "Sem localidade";
+        document.getElementById("field-session-subtitle").textContent = `Data do trabalho: ${formatDateBr(activeSession.date)}`;
+      }
+      const sEntries = getSessionEntries(activeSession);
+      const visited = sEntries.filter(r => r.status !== "unvisited" && r.status !== "non_residential").length;
+      const dogs = sEntries.reduce((s, r) => s + (Number(r.dogs) || 0), 0);
+      const cats = sEntries.reduce((s, r) => s + (Number(r.cats) || 0), 0);
+      document.getElementById("count-houses").textContent = visited;
+      document.getElementById("count-dogs").textContent = dogs;
+      document.getElementById("count-cats").textContent = cats;
+    }
+
+    function startFieldSession(date, locality) {
+      saveActiveSession({ date: date || getTodayIsoDate(), locality: (locality || "").trim() });
+      updateFieldHeader();
+      showView("field");
+
+      if (locality) {
+        const match = extractedLocalities.find(l => l.name.toLowerCase() === locality.trim().toLowerCase());
+        if (match) {
+          setTimeout(() => map.setView([match.lat, match.lng], 16), 120);
+        }
+      }
+    }
+
+    // 6. Geração automática da tabela (PDF via impressão limpa / PNG via Canvas)
+    function openReportView(filterSession) {
+      currentReportFilter = filterSession || null;
+      const entries = filterSession ? getSessionEntries(filterSession) : getManualEntries();
+
+      const sorted = [...entries].sort((a, b) => {
+        const da = a.workDate || (a.updatedAt || "").slice(0, 10);
+        const db = b.workDate || (b.updatedAt || "").slice(0, 10);
+        if (da !== db) return da.localeCompare(db);
+        const la = (a.locality || "").localeCompare(b.locality || "", "pt-BR");
+        if (la !== 0) return la;
+        return (a.ref || "").localeCompare(b.ref || "", "pt-BR");
+      });
+
+      lastReportRows = sorted;
+      let totalDogs = 0;
+      let totalCats = 0;
+      let visitedHouses = 0;
+
+      const tbody = document.getElementById("report-tbody");
+      if (sorted.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="px-3 py-6 text-center text-slate-500 border border-slate-300">Nenhum registro encontrado para este período.</td></tr>`;
+      } else {
+        tbody.innerHTML = sorted.map(r => {
+          const dogs = Number(r.dogs) || 0;
+          const cats = Number(r.cats) || 0;
+          totalDogs += dogs;
+          totalCats += cats;
+          if (r.status !== "unvisited" && r.status !== "non_residential") visitedHouses += 1;
+          const statusLabel = (STATUS_META[r.status] || STATUS_META.unvisited).label;
+          const dateBr = formatDateBr(r.workDate || (r.updatedAt || "").slice(0, 10));
+          return `
+            <tr class="even:bg-slate-50">
+              <td class="px-2.5 py-2 border border-slate-300 whitespace-nowrap">${escapeHtml(dateBr)}</td>
+              <td class="px-2.5 py-2 border border-slate-300">${escapeHtml(r.locality || "-")}</td>
+              <td class="px-2.5 py-2 border border-slate-300 font-medium">${escapeHtml(r.ref || r.id)}${(photosByRecord.get(r.id) || []).length ? ` <span class="text-[10px] font-normal text-slate-500">(${(photosByRecord.get(r.id) || []).length} foto)</span>` : ""}</td>
+              <td class="px-2.5 py-2 border border-slate-300 whitespace-nowrap">${escapeHtml(statusLabel)}</td>
+              <td class="px-2.5 py-2 border border-slate-300 text-center">${dogs}</td>
+              <td class="px-2.5 py-2 border border-slate-300 text-center">${cats}</td>
+              <td class="px-2.5 py-2 border border-slate-300 text-center font-bold">${dogs + cats}</td>
+            </tr>
+          `;
+        }).join("");
+      }
+
+      const grandTotal = totalDogs + totalCats;
+      document.getElementById("report-tfoot").innerHTML = `
+        <tr class="bg-emerald-50 font-bold text-emerald-950">
+          <td colspan="4" class="px-2.5 py-2.5 border border-slate-300">
+            TOTAL GERAL (${visitedHouses} casa(s) visitada(s) · ${sorted.length} registro(s))
+          </td>
+          <td class="px-2.5 py-2.5 border border-slate-300 text-center">${totalDogs}</td>
+          <td class="px-2.5 py-2.5 border border-slate-300 text-center">${totalCats}</td>
+          <td class="px-2.5 py-2.5 border border-slate-300 text-center text-base">${grandTotal}</td>
+        </tr>
+      `;
+
+      const campaignPart = userPrefs.campaignName ? `${userPrefs.campaignName} · ` : "";
+      const agentPart = userPrefs.agentName ? ` · Vacinador: ${userPrefs.agentName}` : "";
+      if (filterSession) {
+        lastReportTitle = `${filterSession.locality || "Sem localidade"}_${filterSession.date}`;
+        document.getElementById("report-subtitle").textContent =
+          `${campaignPart}${activeMunicipality.name} · Localidade: ${filterSession.locality || "Sem localidade"} · Data: ${formatDateBr(filterSession.date)}${agentPart}`;
+      } else {
+        lastReportTitle = `Geral_${getTodayIsoDate()}`;
+        document.getElementById("report-subtitle").textContent =
+          `${campaignPart}${activeMunicipality.name} · Relatório consolidado de todos os dias${agentPart}`;
+      }
+
+      document.getElementById("report-generated-at").textContent =
+        "Emitido em " + new Date().toLocaleString("pt-BR");
+
+      // Monta seção de registro fotográfico para PDF/impressão e PNG
+      lastReportPhotoItems = [];
+      sorted.forEach(r => {
+        const urls = photosByRecord.get(r.id) || [];
+        const dateBr = formatDateBr(r.workDate || (r.updatedAt || "").slice(0, 10));
+        urls.forEach(dataUrl => {
+          lastReportPhotoItems.push({
+            dataUrl,
+            ref: r.ref || r.id,
+            locality: r.locality || "-",
+            dateBr,
+            notes: r.notes || ""
+          });
+        });
+      });
+
+      const photosSection = document.getElementById("report-photos-section");
+      const photosGrid = document.getElementById("report-photos-grid");
+      if (lastReportPhotoItems.length === 0) {
+        photosSection.classList.add("hidden");
+        photosGrid.innerHTML = "";
+      } else {
+        photosSection.classList.remove("hidden");
+        photosGrid.innerHTML = lastReportPhotoItems.map((item, idx) => `
+          <figure class="border border-slate-300 rounded-xl overflow-hidden bg-slate-50" style="break-inside: avoid;">
+            <img src="${item.dataUrl}" alt="Foto ${idx + 1}" class="w-full h-52 object-cover bg-white" />
+            <figcaption class="p-2 text-xs space-y-0.5">
+              <div class="font-bold text-slate-900">${escapeHtml(item.ref)}</div>
+              <div class="text-[11px] text-slate-600">${escapeHtml(item.dateBr)} · ${escapeHtml(item.locality)}</div>
+              ${item.notes ? `<div class="text-[11px] text-slate-700">${escapeHtml(item.notes)}</div>` : ""}
+            </figcaption>
+          </figure>
+        `).join("");
+      }
+
+      document.getElementById("btn-back-field-from-report").classList.toggle("hidden", !activeSession);
+      showView("report");
+    }
+
+    function loadImgElement(dataUrl) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = dataUrl;
+      });
+    }
+
+    async function downloadReportPng() {
+      const rows = lastReportRows;
+      const photoItems = lastReportPhotoItems || [];
+      const scale = 2;
+      const width = 1000;
+      const pad = 28;
+      const headerH = 90;
+      const colWidths = [105, 190, 235, 150, 80, 80, 104];
+      const colHeaders = ["Data", "Localidade", "Nome do morador", "Situação", "Cães", "Gatos", "Total"];
+      const rowH = 34;
+      const tableBodyRows = Math.max(1, rows.length);
+
+      // Cálculo da área de fotos (2 colunas abaixo da tabela)
+      const photoRows = photoItems.length > 0 ? Math.ceil(photoItems.length / 2) : 0;
+      const photoHeaderH = photoRows > 0 ? 44 : 0;
+      const photoCardH = 260;
+      const photoGap = 16;
+      const photosTotalH = photoRows > 0 ? photoHeaderH + photoRows * (photoCardH + photoGap) : 0;
+
+      const height = pad + headerH + rowH + tableBodyRows * rowH + rowH + photosTotalH + pad + 18;
+
+      const canvas = document.createElement("canvas");
+      canvas.width = width * scale;
+      canvas.height = height * scale;
+      const ctx = canvas.getContext("2d");
+      ctx.scale(scale, scale);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.fillStyle = "#0f172a";
+      ctx.font = "bold 22px Inter, Arial, sans-serif";
+      ctx.fillText("Relatório de Vacinação Animal", pad, pad + 26);
+
+      ctx.fillStyle = "#475569";
+      ctx.font = "13px Inter, Arial, sans-serif";
+      ctx.fillText(document.getElementById("report-subtitle").textContent, pad, pad + 50);
+
+      ctx.fillStyle = "#64748b";
+      ctx.font = "11px Inter, Arial, sans-serif";
+      ctx.fillText(document.getElementById("report-generated-at").textContent, pad, pad + 68);
+
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(pad, pad + 78);
+      ctx.lineTo(width - pad, pad + 78);
+      ctx.stroke();
+
+      let y = pad + headerH;
+      const truncText = (text, maxW) => {
+        let s = String(text || "");
+        if (ctx.measureText(s).width <= maxW) return s;
+        while (s.length > 0 && ctx.measureText(s + "…").width > maxW) s = s.slice(0, -1);
+        return s + "…";
+      };
+
+      let x = pad;
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(pad, y, width - pad * 2, rowH);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 12px Inter, Arial, sans-serif";
+      colHeaders.forEach((h, i) => {
+        const isNum = i >= 4;
+        ctx.textAlign = isNum ? "center" : "left";
+        ctx.fillText(h, isNum ? x + colWidths[i] / 2 : x + 8, y + 21);
+        x += colWidths[i];
+      });
+      y += rowH;
+
+      let totalDogs = 0, totalCats = 0, visited = 0;
+      if (rows.length === 0) {
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(pad, y, width - pad * 2, rowH);
+        ctx.fillStyle = "#64748b";
+        ctx.textAlign = "center";
+        ctx.font = "12px Inter, Arial, sans-serif";
+        ctx.fillText("Nenhum registro encontrado para este período.", width / 2, y + 21);
+        y += rowH;
+      } else {
+        rows.forEach((r, idx) => {
+          const dogs = Number(r.dogs) || 0;
+          const cats = Number(r.cats) || 0;
+          totalDogs += dogs;
+          totalCats += cats;
+          if (r.status !== "unvisited" && r.status !== "non_residential") visited += 1;
+
+          if (idx % 2 === 1) { ctx.fillStyle = "#f8fafc"; ctx.fillRect(pad, y, width - pad * 2, rowH); }
+          const vals = [
+            formatDateBr(r.workDate || (r.updatedAt || "").slice(0, 10)),
+            r.locality || "-",
+            r.ref || r.id,
+            (STATUS_META[r.status] || STATUS_META.unvisited).label,
+            String(dogs), String(cats), String(dogs + cats)
+          ];
+          x = pad;
+          ctx.strokeStyle = "#cbd5e1";
+          ctx.lineWidth = 1;
+          vals.forEach((v, i) => {
+            ctx.strokeRect(x, y, colWidths[i], rowH);
+            const isNum = i >= 4;
+            ctx.textAlign = isNum ? "center" : "left";
+            ctx.fillStyle = "#0f172a";
+            ctx.font = (i === 2 || i === 6 ? "bold " : "") + "12px Inter, Arial, sans-serif";
+            ctx.fillText(truncText(v, colWidths[i] - 14), isNum ? x + colWidths[i] / 2 : x + 8, y + 21);
+            x += colWidths[i];
+          });
+          y += rowH;
+        });
+      }
+
+      const sumSpan = colWidths[0] + colWidths[1] + colWidths[2] + colWidths[3];
+      ctx.fillStyle = "#ecfdf5";
+      ctx.fillRect(pad, y, width - pad * 2, rowH);
+      ctx.strokeStyle = "#94a3b8";
+      ctx.strokeRect(pad, y, sumSpan, rowH);
+      ctx.fillStyle = "#064e3b";
+      ctx.textAlign = "left";
+      ctx.font = "bold 12px Inter, Arial, sans-serif";
+      ctx.fillText(`TOTAL GERAL (${visited} casa(s) visitada(s) · ${rows.length} registro(s))`, pad + 8, y + 21);
+
+      let tx = pad + sumSpan;
+      [totalDogs, totalCats, totalDogs + totalCats].forEach((n, i) => {
+        const cw = colWidths[4 + i];
+        ctx.strokeRect(tx, y, cw, rowH);
+        ctx.textAlign = "center";
+        ctx.font = (i === 2 ? "bold 14px" : "bold 12px") + " Inter, Arial, sans-serif";
+        ctx.fillText(String(n), tx + cw / 2, y + 22);
+        tx += cw;
+      });
+      y += rowH;
+
+      // Desenha registro fotográfico abaixo da tabela
+      if (photoItems.length > 0) {
+        y += 28;
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "bold 15px Inter, Arial, sans-serif";
+        ctx.fillText("Registro fotográfico (observações / suspeitas)", pad, y);
+        y += 16;
+
+        const cardW = (width - pad * 2 - photoGap) / 2;
+        const imgH = 190;
+
+        for (let i = 0; i < photoItems.length; i++) {
+          const item = photoItems[i];
+          const col = i % 2;
+          const row = Math.floor(i / 2);
+          const cx = pad + col * (cardW + photoGap);
+          const cy = y + row * (photoCardH + photoGap);
+
+          ctx.fillStyle = "#f8fafc";
+          ctx.fillRect(cx, cy, cardW, photoCardH);
+          ctx.strokeStyle = "#cbd5e1";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(cx, cy, cardW, photoCardH);
+
+          const img = await loadImgElement(item.dataUrl);
+          if (img) {
+            const ratio = Math.min(cardW / img.width, imgH / img.height);
+            const dw = img.width * ratio;
+            const dh = img.height * ratio;
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(cx + 1, cy + 1, cardW - 2, imgH);
+            ctx.drawImage(img, cx + (cardW - dw) / 2, cy + (imgH - dh) / 2, dw, dh);
+          }
+
+          ctx.textAlign = "left";
+          ctx.fillStyle = "#0f172a";
+          ctx.font = "bold 12px Inter, Arial, sans-serif";
+          ctx.fillText(truncText(item.ref, cardW - 16), cx + 8, cy + imgH + 18);
+
+          ctx.fillStyle = "#475569";
+          ctx.font = "11px Inter, Arial, sans-serif";
+          ctx.fillText(truncText(`${item.dateBr} · ${item.locality}`, cardW - 16), cx + 8, cy + imgH + 35);
+
+          if (item.notes) {
+            ctx.fillStyle = "#334155";
+            ctx.fillText(truncText(item.notes, cardW - 16), cx + 8, cy + imgH + 52);
+          }
+        }
+      }
+
+      const a = document.createElement("a");
+      a.download = `tabela_vacinapet_${slugify(lastReportTitle)}.png`;
+      a.href = canvas.toDataURL("image/png");
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      showFeedback("Imagem PNG da tabela (com fotos) baixada com sucesso.", "success");
+    }
+
+        // 7. Mapa Leaflet (Canvas renderer)
+    const INITIAL_CENTER = [-7.11809, -38.5015];
+    const map = L.map("map", { preferCanvas: true }).setView(INITIAL_CENTER, 13);
+    const canvasRenderer = L.canvas({ padding: 0.5 });
+
+    const boundaryGroup = L.layerGroup().addTo(map);
+    const roadGroup = L.layerGroup().addTo(map);
+    const buildingGroup = L.layerGroup().addTo(map);
+    const localityGroup = L.layerGroup().addTo(map);
+    const customLayersGroup = L.layerGroup().addTo(map);
+    const manualGroup = L.layerGroup().addTo(map);
+    const registeredGroup = L.layerGroup().addTo(map);
+
+    gpsPathLine = L.polyline(gpsCoords, { color: "#2563eb", weight: 4, opacity: 0.9, renderer: canvasRenderer }).addTo(map);
+
+    const BASEMAPS = {
+      osm_vector: null,
+      osm_tiles: L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>'
+      }),
+      sentinel2: L.tileLayer("https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/{z}/{y}/{x}.jpg", {
+        maxZoom: 19,
+        maxNativeZoom: 14,
+        attribution: 'Sentinel-2 cloudless &copy; <a href="https://cloudless.eox.at" target="_blank" rel="noopener noreferrer">EOX</a> (CC BY-NC-SA 4.0)'
+      })
+    };
+
+    let activeBaseLayer = null;
+    function setBaseMap(key) {
+      const validKey = Object.prototype.hasOwnProperty.call(BASEMAPS, key) ? key : "osm_vector";
+      if (activeBaseLayer && map.hasLayer(activeBaseLayer)) {
+        map.removeLayer(activeBaseLayer);
+      }
+      const next = BASEMAPS[validKey];
+      if (next) {
+        next.addTo(map);
+        next.bringToBack();
+        activeBaseLayer = next;
+      } else {
+        activeBaseLayer = null;
+      }
+      const sel = document.getElementById("basemap-select");
+      if (sel && sel.value !== validKey) sel.value = validKey;
+    }
+
+    document.getElementById("basemap-select").addEventListener("change", (e) => {
+      const key = e.target.value;
+      userPrefs.baseMap = key;
+      saveJsonStorage(PREFS_KEY, userPrefs);
+      setBaseMap(key);
+    });
+
+    L.control.attribution({ position: "bottomright", prefix: false })
+      .addAttribution('Dados: &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>')
+      .addTo(map);
+
+    L.control.layers(
+      null,
+      { "Imóveis registrados": registeredGroup, "Edifícios OSM": buildingGroup, "Estradas OSM": roadGroup, "Localidades": localityGroup, "Camadas externas": customLayersGroup, "Pontos manuais": manualGroup },
+      { position: "topright" }
+    ).addTo(map);
+
+    function getPlaceMeta(type) {
+      return PLACE_HIERARCHY[type] || { priority: 10, minZoom: 15, baseSize: 10, major: false };
+    }
+
+    function updateLocalityLabelsByZoom() {
+      localityGroup.clearLayers();
+      const zoom = map.getZoom();
+      const bounds = map.getBounds().pad(0.08);
+      const sorted = [...extractedLocalities].sort((a, b) => {
+        const pa = getPlaceMeta(a.type).priority;
+        const pb = getPlaceMeta(b.type).priority;
+        return pa !== pb ? pa - pb : a.name.localeCompare(b.name, "pt-BR");
+      });
+      const placedBoxes = [];
+
+      sorted.forEach(loc => {
+        const meta = getPlaceMeta(loc.type);
+        if (zoom < meta.minZoom || !bounds.contains([loc.lat, loc.lng])) return;
+
+        let fontSize = meta.baseSize;
+        if (meta.major) {
+          if (zoom <= 11) fontSize = Math.max(10, meta.baseSize - 3);
+          else if (zoom === 12) fontSize = Math.max(11, meta.baseSize - 2);
+          else if (zoom === 13) fontSize = Math.max(12, meta.baseSize - 1);
+          else if (zoom >= 16) fontSize = meta.baseSize + 1.5;
+        } else {
+          if (zoom <= 13) fontSize = Math.max(9.5, meta.baseSize - 1.5);
+          else if (zoom >= 16) fontSize = meta.baseSize + 1;
+        }
+
+        const pt = map.latLngToContainerPoint([loc.lat, loc.lng]);
+        const estWidth = Math.max(36, loc.name.length * fontSize * 0.62) + 8;
+        const estHeight = fontSize + 8;
+        const box = { x1: pt.x - estWidth / 2, y1: pt.y - estHeight / 2, x2: pt.x + estWidth / 2, y2: pt.y + estHeight / 2 };
+        if (placedBoxes.some(b => !(box.x2 < b.x1 || box.x1 > b.x2 || box.y2 < b.y1 || box.y1 > b.y2))) return;
+        placedBoxes.push(box);
+
+        const labelClass = "locality-label " + (meta.major ? "locality-label-major" : "locality-label-minor");
+        L.marker([loc.lat, loc.lng], {
+          interactive: true,
+          zIndexOffset: 1000 - meta.priority * 50,
+          icon: L.divIcon({
+            className: "",
+            html: `<div class="${labelClass}" style="font-size:${fontSize.toFixed(1)}px; transform:translate(-50%,-50%);">${escapeHtml(loc.name)}</div>`,
+            iconSize: [0, 0]
+          })
+        }).addTo(localityGroup).on("click", () => {
+          map.setView([loc.lat, loc.lng], Math.max(zoom, 16));
+        });
+      });
+    }
+
+    function updateLayerVisibilityByZoom() {
+      const zoom = map.getZoom();
+      if (zoom < 14) {
+        if (map.hasLayer(buildingGroup)) map.removeLayer(buildingGroup);
+      } else {
+        if (!map.hasLayer(buildingGroup)) map.addLayer(buildingGroup);
+      }
+      updateLocalityLabelsByZoom();
+    }
+
+    function updateLocalitiesUI() {
+      const select = document.getElementById("locality-select");
+      const datalist = document.getElementById("locality-datalist");
+      const sorted = [...extractedLocalities].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+      document.getElementById("stat-localities").textContent = sorted.length;
+
+      datalist.innerHTML = sorted.map(loc => `<option value="${escapeHtml(loc.name)}"></option>`).join("");
+      if (sorted.length === 0) {
+        select.innerHTML = '<option value="">Nenhuma localidade</option>';
+        return;
+      }
+      select.innerHTML = '<option value="">Escolha...</option>' +
+        sorted.map((loc, idx) => `<option value="${idx}">${escapeHtml(loc.name)}</option>`).join("");
+
+      select.onchange = () => {
+        if (select.value === "") return;
+        const loc = sorted[Number(select.value)];
+        if (loc) map.setView([loc.lat, loc.lng], 16);
+      };
+    }
+
+    // 8. Estilo e painel individual
+    function styleLayerByRecord(id, layer) {
+      const rec = records[id];
+      const status = rec ? rec.status : "unvisited";
+      const meta = STATUS_META[status] || STATUS_META.unvisited;
+      if (layer.setStyle) {
+        const isMulti = multiSelectedIds.has(id);
+        const hiddenNonRes = !isMulti && userPrefs.hideNonRes && status === "non_residential" && id !== selectedId;
+        layer.setStyle({
+          color: isMulti ? "#2563eb" : meta.color,
+          fillColor: isMulti ? "#93c5fd" : meta.fill,
+          opacity: hiddenNonRes ? 0.12 : 1,
+          fillOpacity: hiddenNonRes ? 0.04 : (isMulti ? 0.78 : (status === "unvisited" ? 0.45 : (status === "non_residential" ? 0.55 : 0.72))),
+          weight: isMulti ? 3.5 : (id === selectedId ? 2.5 : 1.2),
+          dashArray: isMulti ? null : (status === "non_residential" ? "4 3" : null)
+        });
+      }
+    }
+
+    function roundCoordsDeep(coords) {
+      if (!Array.isArray(coords)) return coords;
+      if (coords.length >= 2 && typeof coords[0] === "number" && typeof coords[1] === "number") {
+        return [Number(coords[0].toFixed(6)), Number(coords[1].toFixed(6))];
+      }
+      return coords.map(roundCoordsDeep);
+    }
+
+    function captureLayerGeoJson(layer) {
+      if (!layer || typeof layer.toGeoJSON !== "function") return null;
+      try {
+        const gj = layer.toGeoJSON();
+        const geom = gj && gj.geometry ? gj.geometry : null;
+        if (!geom || (geom.type !== "Polygon" && geom.type !== "MultiPolygon")) return null;
+        return { type: geom.type, coordinates: roundCoordsDeep(geom.coordinates) };
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function refreshRegisteredLayer() {
+      if (!registeredGroup) return;
+      registeredGroup.clearLayers();
+      Object.entries(records).forEach(([id, rec]) => {
+        if (!rec) return;
+        const status = rec.status || "unvisited";
+        const hasAnimals = (Number(rec.dogs) || 0) > 0 || (Number(rec.cats) || 0) > 0;
+        if (status === "unvisited" && !hasAnimals) return;
+        if (userPrefs.hideNonRes && status === "non_residential" && id !== selectedId) return;
+
+        const meta = STATUS_META[status] || STATUS_META.vaccinated;
+        const isMulti = multiSelectedIds.has(id);
+        const styleOpts = {
+          color: isMulti ? "#2563eb" : meta.color,
+          fillColor: isMulti ? "#93c5fd" : meta.fill,
+          opacity: 1,
+          fillOpacity: isMulti ? 0.8 : 0.76,
+          weight: isMulti ? 3.5 : (id === selectedId ? 2.6 : 1.6),
+          dashArray: isMulti ? null : (status === "non_residential" ? "4 3" : null)
+        };
+
+        // Não desenha bolinha roxa sobre imóveis não residenciais nem duplica polígonos já visíveis
+        let layer = null;
+        if (rec.geom && (rec.geom.type === "Polygon" || rec.geom.type === "MultiPolygon")) {
+          if (status === "non_residential" && buildingLayers.has(id)) return;
+          layer = L.geoJSON({ type: "Feature", geometry: rec.geom, properties: {} }, {
+            renderer: canvasRenderer,
+            style: () => styleOpts
+          });
+        } else if (status !== "non_residential" && !buildingLayers.has(id) && typeof rec.lat === "number" && typeof rec.lng === "number") {
+          layer = L.circleMarker([rec.lat, rec.lng], {
+            renderer: canvasRenderer,
+            radius: 7,
+            color: "#ffffff",
+            weight: 1.5,
+            fillColor: isMulti ? "#2563eb" : meta.color,
+            fillOpacity: 0.92
+          });
+        }
+        if (!layer) return;
+
+        layer.on("click", () => {
+          if (addManualMode) return;
+          if (multiSelectMode) {
+            toggleMultiSelect(id, rec.lat, rec.lng, rec.source || "ext", rec.ref || "");
+            return;
+          }
+          openRecordPanel(id, rec.lat, rec.lng, rec.source || "ext");
+        });
+        layer.addTo(registeredGroup);
+      });
+    }
+
+    function setRecordError(msg) {
+      const el = document.getElementById("record-error-msg");
+      if (!el) return;
+      if (msg) {
+        el.textContent = msg;
+        el.classList.remove("hidden");
+      } else {
+        el.textContent = "";
+        el.classList.add("hidden");
+      }
+    }
+
+    function openRecordPanel(id, lat, lng, source, defaultRef) {
+      selectedId = id;
+      pendingRecordMeta = records[id] ? null : { id, lat, lng, source: source || "osm", ref: defaultRef || "" };
+      const existing = records[id] || { id, source: source || "osm", status: "unvisited", dogs: 0, cats: 0, ref: defaultRef || "", notes: "", lat, lng };
+      draftStatus = existing.status || "unvisited";
+      draftDogs = Number(existing.dogs) || 0;
+      draftCats = Number(existing.cats) || 0;
+      setRecordError("");
+
+      document.getElementById("panel-title").textContent = existing.ref ? existing.ref : (existing.source === "osm" ? "Edifício OSM" : (existing.source === "ext" ? "Edifício externo (Google / mapa)" : "Casa manual"));
+      document.getElementById("panel-subtitle").textContent = `ID: ${id}` + (typeof lat === "number" ? ` · ${lat.toFixed(5)}, ${lng.toFixed(5)}` : "");
+      document.getElementById("input-record-date").value = existing.workDate || (activeSession && activeSession.date) || getTodayIsoDate();
+      document.getElementById("input-record-locality").value = existing.locality || (activeSession && activeSession.locality) || "";
+      document.getElementById("input-ref").value = existing.ref || "";
+      document.getElementById("input-notes").value = existing.notes || "";
+      draftPhotos = [...(photosByRecord.get(id) || [])];
+      renderDraftPhotosPreview();
+
+      refreshDraftUI();
+      const panel = document.getElementById("record-panel");
+      panel.classList.remove("hidden");
+      panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      buildingLayers.forEach((layer, layerId) => styleLayerByRecord(layerId, layer));
+    }
+
+    function refreshDraftUI() {
+      document.getElementById("dog-value").textContent = draftDogs;
+      document.getElementById("cat-value").textContent = draftCats;
+      document.getElementById("house-total-value").textContent = draftDogs + draftCats;
+      document.querySelectorAll(".status-btn").forEach(btn => {
+        const active = btn.getAttribute("data-status") === draftStatus;
+        btn.classList.toggle("ring-2", active);
+        btn.classList.toggle("ring-blue-600", active);
+        btn.classList.toggle("font-bold", active);
+      });
+    }
+
+    // 9. Extração OpenStreetMap (Overpass + Nominatim)
+    function roadStyle(highway) {
+      if (["trunk", "primary", "secondary"].includes(highway)) return { color: "#d97706", weight: 3.5, opacity: 0.95 };
+      if (["tertiary", "unclassified"].includes(highway)) return { color: "#64748b", weight: 2.4, opacity: 0.9 };
+      if (["residential", "living_street"].includes(highway)) return { color: "#475569", weight: 1.8, opacity: 0.85 };
+      if (["track", "service", "footway", "path"].includes(highway)) return { color: "#94a3b8", weight: 1.4, opacity: 0.8, dashArray: "4 3" };
+      return { color: "#64748b", weight: 1.6, opacity: 0.8 };
+    }
+
+    function renderOsmElements(elements, fitToBoundary = false) {
+      boundaryGroup.clearLayers();
+      roadGroup.clearLayers();
+      buildingGroup.clearLayers();
+      localityGroup.clearLayers();
+      extractedLocalities = [];
+
+      const manualEntries = new Map();
+      buildingLayers.forEach((layer, id) => { if (id.startsWith("manual-")) manualEntries.set(id, layer); });
+      buildingLayers = manualEntries;
+
+      let roadCount = 0;
+      let buildingCount = 0;
+      const seenPlaceKeys = new Set();
+
+      elements.forEach(el => {
+        if (el.type === "relation" && el.tags && el.tags.boundary === "administrative" && Array.isArray(el.members)) {
+          el.members.forEach(m => {
+            if (m.type === "way" && m.role === "outer" && Array.isArray(m.geometry) && m.geometry.length >= 2) {
+              L.polyline(m.geometry.map(pt => [pt.lat, pt.lon]), {
+                color: "#1d4ed8", weight: 3, opacity: 0.75, dashArray: "8 5", interactive: false, renderer: canvasRenderer
+              }).addTo(boundaryGroup);
+            }
+          });
+        }
+      });
+
+      elements.forEach(el => {
+        if (el.type !== "way" || !el.tags || !el.tags.highway || !Array.isArray(el.geometry) || el.geometry.length < 2) return;
+        const line = L.polyline(el.geometry.map(pt => [pt.lat, pt.lon]), {
+          ...roadStyle(el.tags.highway), renderer: canvasRenderer
+        }).addTo(roadGroup);
+        if (el.tags.name) line.bindTooltip(escapeHtml(el.tags.name), { sticky: true });
+        roadCount += 1;
+      });
+
+      elements.forEach(el => {
+        if (el.type !== "way" || !el.tags || !el.tags.building || !Array.isArray(el.geometry) || el.geometry.length < 3) return;
+        const id = "osm-" + el.id;
+        const coords = el.geometry.map(pt => [pt.lat, pt.lon]);
+        const centerLat = coords.reduce((a, c) => a + c[0], 0) / coords.length;
+        const centerLng = coords.reduce((a, c) => a + c[1], 0) / coords.length;
+        const polygon = L.polygon(coords, { color: "#64748b", fillColor: "#cbd5e1", fillOpacity: 0.45, weight: 1.2, renderer: canvasRenderer }).addTo(buildingGroup);
+
+        if (!records[id] && detectNonResidentialType(el.tags)) {
+          records[id] = {
+            id, source: "osm", status: "non_residential", dogs: 0, cats: 0,
+            ref: el.tags.name || "", notes: "Não residencial (OSM)",
+            lat: centerLat, lng: centerLng, autoDetected: true, updatedAt: new Date().toISOString()
+          };
+        }
+
+        buildingLayers.set(id, polygon);
+        styleLayerByRecord(id, polygon);
+
+        polygon.on("click", () => {
+          if (addManualMode) return;
+          const defaultRef = el.tags.name || el.tags["addr:street"] || "";
+          if (multiSelectMode) {
+            toggleMultiSelect(id, centerLat, centerLng, "osm", defaultRef);
+            return;
+          }
+          openRecordPanel(id, centerLat, centerLng, "osm", defaultRef);
+        });
+        buildingCount += 1;
+      });
+
+      elements.forEach(el => {
+        if (el.type !== "node" || !el.tags || !el.tags.place || !el.tags.name) return;
+        const key = `${el.tags.name.toLowerCase()}|${el.lat.toFixed(4)}|${el.lon.toFixed(4)}`;
+        if (seenPlaceKeys.has(key)) return;
+        seenPlaceKeys.add(key);
+        extractedLocalities.push({ name: el.tags.name, type: el.tags.place, lat: el.lat, lng: el.lon });
+      });
+
+      document.getElementById("stat-buildings").textContent = buildingCount;
+      document.getElementById("stat-roads").textContent = roadCount;
+      updateLocalitiesUI();
+      updateLayerVisibilityByZoom();
+
+      if (fitToBoundary) {
+        const layers = [];
+        boundaryGroup.eachLayer(l => layers.push(l));
+        if (layers.length > 0) map.fitBounds(L.featureGroup(layers).getBounds(), { padding: [16, 16] });
+      }
+      return { buildingCount, roadCount, localityCount: extractedLocalities.length };
+    }
+
+    async function fetchOverpass(query, statusText) {
+      setBadge(statusText);
+      const res = await fetch("https://overpass-api.de/api/interpreter?data=" + encodeURIComponent(query));
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      return data.elements || [];
+    }
+
+    async function loadFullMunicipality(targetInfo) {
+      if (!navigator.onLine) {
+        showFeedback("Sem internet. O mapa continuará usando o cache salvo.", "warn");
+        return;
+      }
+      const muni = targetInfo || activeMunicipality;
+      activeMunicipality = muni;
+      document.getElementById("home-municipality-label").textContent = muni.name;
+      document.getElementById("input-municipality").value = muni.name;
+      document.getElementById("municipality-results").classList.add("hidden");
+
+      const rawName = muni.name.split(",")[0].trim().replace(/"/g, "");
+      const relSelector = muni.osmId
+        ? `relation(${Number(muni.osmId)})->.rel;`
+        : `relation["boundary"="administrative"]["admin_level"="8"]["name"="${rawName}"]->.rel;`;
+
+      showFeedback(`Baixando ${muni.name} para uso offline...`, "info");
+      const query = `[out:json][timeout:90];\n${relSelector}\n.rel map_to_area->.mun;\n(\n  way["building"](area.mun);\n  way["highway"](area.mun);\n  node["place"]["name"](area.mun);\n);\nout geom;\n.rel out geom;`;
+
+      try {
+        const elements = await fetchOverpass(query, "Baixando...");
+        if (elements.length === 0) {
+          showFeedback(`Nenhum limite encontrado para "${muni.name}".`, "warn");
+          return;
+        }
+        await saveOsmCache(elements, muni);
+        const stats = renderOsmElements(elements, true);
+        setBadge(`${stats.buildingCount} edifícios`);
+        showFeedback(`${muni.name} salvo offline: ${stats.buildingCount} edifícios, ${stats.roadCount} estradas e ${stats.localityCount} localidades.`, "success");
+      } catch (e) {
+        showFeedback("Não foi possível baixar o município agora. Tente novamente em instantes.", "error");
+      }
+    }
+
+    async function searchMunicipalityBrazil() {
+      if (!navigator.onLine) {
+        showFeedback("Sem internet para buscar outro município.", "warn");
+        return;
+      }
+      const rawQuery = document.getElementById("input-municipality").value.trim();
+      if (rawQuery.length < 2) return;
+      const resultsBox = document.getElementById("municipality-results");
+      resultsBox.classList.add("hidden");
+      try {
+        const res = await fetch("https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&countrycodes=br&limit=5&featuretype=city&q=" + encodeURIComponent(rawQuery));
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const items = (await res.json() || []).filter(it => it.osm_type === "relation" && it.osm_id);
+        if (items.length === 0) {
+          showFeedback(`Município "${rawQuery}" não encontrado.`, "warn");
+          return;
+        }
+        if (items.length === 1) {
+          const it = items[0];
+          const cityName = (it.address && (it.address.municipality || it.address.city || it.address.town)) || it.name || rawQuery;
+          const uf = (it.address && it.address["ISO3166-2-lvl4"]) ? it.address["ISO3166-2-lvl4"].split("-")[1] : "";
+          loadFullMunicipality({ name: uf ? `${cityName}, ${uf}` : cityName, osmId: it.osm_id });
+          return;
+        }
+        resultsBox.innerHTML = items.map((it, idx) =>
+          `<button type="button" data-muni-idx="${idx}" class="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-blue-300 bg-blue-50 text-blue-900">${escapeHtml(it.display_name.split(",").slice(0, 3).join(", "))}</button>`
+        ).join("");
+        resultsBox.classList.remove("hidden");
+        resultsBox.querySelectorAll("[data-muni-idx]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const it = items[Number(btn.getAttribute("data-muni-idx"))];
+            const cityName = (it.address && (it.address.municipality || it.address.city || it.address.town)) || it.name || rawQuery;
+            const uf = (it.address && it.address["ISO3166-2-lvl4"]) ? it.address["ISO3166-2-lvl4"].split("-")[1] : "";
+            loadFullMunicipality({ name: uf ? `${cityName}, ${uf}` : cityName, osmId: it.osm_id });
+          });
+        });
+      } catch (e) {
+        showFeedback("Erro ao buscar município.", "error");
+      }
+    }
+
+    async function loadVisibleArea() {
+      if (!navigator.onLine) { showFeedback("Sem internet.", "warn"); return; }
+      if (map.getZoom() < 14) { showFeedback("Aproxime mais o mapa (zoom 14+).", "warn"); return; }
+      const b = map.getBounds();
+      const bbox = `${b.getSouth().toFixed(5)},${b.getWest().toFixed(5)},${b.getNorth().toFixed(5)},${b.getEast().toFixed(5)}`;
+      try {
+        const elements = await fetchOverpass(`[out:json][timeout:30];(way["building"](${bbox});way["highway"](${bbox});node["place"]["name"](${bbox}););out geom;`, "Atualizando...");
+        const stats = renderOsmElements(elements, false);
+        setBadge(`${stats.buildingCount} edifícios`);
+        showFeedback(`Área atualizada: ${stats.buildingCount} edifícios.`, "success");
+      } catch (e) {
+        showFeedback("Não foi possível atualizar a área visível.", "error");
+      }
+    }
+
+    // 10. Pontos manuais e seleção múltipla
+    function createManualMarker(rec) {
+      const marker = L.circleMarker([rec.lat, rec.lng], {
+        radius: 8, color: "#64748b", fillColor: "#cbd5e1", fillOpacity: 0.9, weight: 2, renderer: canvasRenderer
+      }).addTo(manualGroup);
+      buildingLayers.set(rec.id, marker);
+      styleLayerByRecord(rec.id, marker);
+      marker.on("click", (e) => {
+        L.DomEvent.stopPropagation(e);
+        if (multiSelectMode) {
+          toggleMultiSelect(rec.id, rec.lat, rec.lng, "manual", rec.ref || "");
+          return;
+        }
+        openRecordPanel(rec.id, rec.lat, rec.lng, "manual");
+      });
+    }
+
+    function updateBulkBar() {
+      document.getElementById("bulk-count").textContent = multiSelectedIds.size;
+      document.getElementById("bulk-bar").classList.toggle("hidden", !(multiSelectMode || multiSelectedIds.size > 0));
+    }
+
+    function clearMultiSelection() {
+      const ids = [...multiSelectedIds];
+      multiSelectedIds.clear();
+      multiSelectedMeta.clear();
+      ids.forEach(id => { const l = buildingLayers.get(id); if (l) styleLayerByRecord(id, l); });
+      updateBulkBar();
+    }
+
+    function toggleMultiSelect(id, lat, lng, source, ref) {
+      if (multiSelectedIds.has(id)) {
+        multiSelectedIds.delete(id);
+        multiSelectedMeta.delete(id);
+      } else {
+        multiSelectedIds.add(id);
+        multiSelectedMeta.set(id, { lat, lng, source, ref });
+      }
+      const l = buildingLayers.get(id);
+      if (l) styleLayerByRecord(id, l);
+      updateBulkBar();
+    }
+
+    // 11. Eventos de navegação e controles
+    document.getElementById("btn-open-settings").addEventListener("click", () => showView("settings"));
+    document.getElementById("btn-back-home-from-settings").addEventListener("click", () => showView("home"));
+    document.getElementById("btn-back-home-from-field").addEventListener("click", () => showView("home"));
+    document.getElementById("btn-back-home-from-report").addEventListener("click", () => showView("home"));
+    document.getElementById("btn-back-field-from-report").addEventListener("click", () => showView("field"));
+
+    document.getElementById("btn-resume-session").addEventListener("click", () => {
+      if (activeSession) showView("field");
+    });
+
+    document.getElementById("btn-open-new-day").addEventListener("click", () => {
+      document.getElementById("modal-work-date").value = getTodayIsoDate();
+      document.getElementById("modal-work-locality").value = (activeSession && activeSession.locality) || "";
+      document.getElementById("new-day-modal").classList.remove("hidden");
+    });
+
+    document.getElementById("btn-close-new-day").addEventListener("click", () => {
+      document.getElementById("new-day-modal").classList.add("hidden");
+    });
+
+    document.getElementById("btn-start-work-day").addEventListener("click", () => {
+      const date = document.getElementById("modal-work-date").value || getTodayIsoDate();
+      const locality = document.getElementById("modal-work-locality").value.trim();
+      if (!locality) {
+        showFeedback("Informe a localidade a ser trabalhada antes de iniciar.", "warn");
+        return;
+      }
+      document.getElementById("new-day-modal").classList.add("hidden");
+      startFieldSession(date, locality);
+    });
+
+    document.getElementById("btn-finish-day").addEventListener("click", () => {
+      const sessionToReport = activeSession ? { ...activeSession } : null;
+      saveActiveSession(null);
+      openReportView(sessionToReport);
+      showFeedback("Dia encerrado! Tabela gerada abaixo pronta para baixar em PNG ou salvar em PDF.", "success");
+    });
+
+    document.getElementById("btn-download-png").addEventListener("click", downloadReportPng);
+    document.getElementById("btn-print-pdf").addEventListener("click", () => window.print());
+
+    document.querySelectorAll(".status-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        draftStatus = btn.getAttribute("data-status");
+        if (draftStatus !== "unvisited") setRecordError("");
+        refreshDraftUI();
+      });
+    });
+    document.getElementById("dog-plus").addEventListener("click", () => { draftDogs += 1; draftStatus = "vaccinated"; setRecordError(""); refreshDraftUI(); });
+    document.getElementById("dog-minus").addEventListener("click", () => { draftDogs = Math.max(0, draftDogs - 1); refreshDraftUI(); });
+    document.getElementById("cat-plus").addEventListener("click", () => { draftCats += 1; draftStatus = "vaccinated"; setRecordError(""); refreshDraftUI(); });
+    document.getElementById("cat-minus").addEventListener("click", () => { draftCats = Math.max(0, draftCats - 1); refreshDraftUI(); });
+    document.getElementById("input-ref").addEventListener("input", () => {
+      if (document.getElementById("input-ref").value.trim()) setRecordError("");
+    });
+
+    document.getElementById("btn-close-panel").addEventListener("click", () => {
+      document.getElementById("record-panel").classList.add("hidden");
+      selectedId = null;
+      pendingRecordMeta = null;
+      setRecordError("");
+      buildingLayers.forEach((l, lid) => styleLayerByRecord(lid, l));
+      refreshRegisteredLayer();
+    });
+
+    document.getElementById("btn-delete-record").addEventListener("click", (e) => {
+      if (!selectedId) return;
+      requireTwoClickConfirm(e.currentTarget, "delete-record", "Confirmar?", "Excluir registro", () => {
+        const id = selectedId;
+        const layer = buildingLayers.get(id);
+        delete records[id];
+        photosByRecord.delete(id);
+        saveRecordPhotosDb(id, []).catch(() => {});
+        if (id.startsWith("manual-") && layer) { manualGroup.removeLayer(layer); buildingLayers.delete(id); }
+        else if (layer) styleLayerByRecord(id, layer);
+        saveRecordsToStorage();
+        updateFieldHeader();
+        document.getElementById("record-panel").classList.add("hidden");
+        selectedId = null;
+        showFeedback("Registro excluído.", "info");
+      });
+    });
+
+    document.getElementById("btn-save-record").addEventListener("click", () => {
+      if (!selectedId) return;
+      const prev = records[selectedId] || pendingRecordMeta || {};
+      const finalStatus = (draftDogs > 0 || draftCats > 0) && draftStatus === "unvisited" ? "vaccinated" : draftStatus;
+      if (finalStatus === "unvisited") {
+        const msg = "Selecione um status diferente de \"Não visitada\" (ex.: Vacinada, Sem animal, Recusou ou Não residencial) antes de salvar.";
+        setRecordError(msg);
+        showFeedback(msg, "error");
+        return;
+      }
+      const refValue = document.getElementById("input-ref").value.trim();
+      if (finalStatus === "vaccinated" && !refValue) {
+        const msg = "Informe o nome do morador antes de salvar um imóvel como \"Vacinada\".";
+        setRecordError(msg);
+        showFeedback(msg, "error");
+        document.getElementById("input-ref").focus();
+        return;
+      }
+      setRecordError("");
+      const wasNewManual = !records[selectedId] && (prev.source === "manual" || selectedId.startsWith("manual-"));
+      records[selectedId] = {
+        ...prev,
+        id: selectedId,
+        source: prev.source || (selectedId.startsWith("osm-") ? "osm" : (selectedId.startsWith("ob:") || selectedId.startsWith("ext:") ? "ext" : "manual")),
+        status: finalStatus,
+        dogs: draftDogs,
+        cats: draftCats,
+        workDate: document.getElementById("input-record-date").value || (activeSession && activeSession.date) || getTodayIsoDate(),
+        locality: document.getElementById("input-record-locality").value.trim() || (activeSession && activeSession.locality) || "",
+        ref: refValue,
+        notes: document.getElementById("input-notes").value.trim(),
+        lat: prev.lat,
+        lng: prev.lng,
+        autoDetected: false,
+        updatedAt: new Date().toISOString()
+      };
+      pendingRecordMeta = null;
+      if (wasNewManual && !buildingLayers.has(selectedId) && typeof records[selectedId].lat === "number") {
+        createManualMarker(records[selectedId]);
+      }
+      const layer = buildingLayers.get(selectedId);
+      if (finalStatus !== "unvisited" || draftDogs > 0 || draftCats > 0) {
+        const captured = prev.geom || captureLayerGeoJson(layer);
+        if (captured) records[selectedId].geom = captured;
+      }
+      if (layer) styleLayerByRecord(selectedId, layer);
+      if (draftPhotos.length > 0) {
+        photosByRecord.set(selectedId, [...draftPhotos]);
+      } else {
+        photosByRecord.delete(selectedId);
+      }
+      saveRecordPhotosDb(selectedId, draftPhotos).catch(() => {});
+      saveRecordsToStorage();
+      updateFieldHeader();
+      showFeedback(`Salvo: ${draftDogs} cão(ães), ${draftCats} gato(s)${draftPhotos.length ? ` e ${draftPhotos.length} foto(s)` : ""}.`, "success");
+      document.getElementById("record-panel").classList.add("hidden");
+      selectedId = null;
+      buildingLayers.forEach((l, lid) => styleLayerByRecord(lid, l));
+    });
+
+    const btnAddMode = document.getElementById("btn-add-mode");
+    const btnMultiMode = document.getElementById("btn-multi-mode");
+
+    btnAddMode.addEventListener("click", () => {
+      addManualMode = !addManualMode;
+      if (addManualMode) {
+        multiSelectMode = false;
+        btnMultiMode.textContent = "Seleção múltipla";
+        btnMultiMode.className = "inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border border-indigo-300 bg-indigo-50 text-indigo-800";
+        clearMultiSelection();
+        btnAddMode.textContent = "Toque no mapa...";
+        btnAddMode.className = "inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-amber-500 text-white";
+      } else {
+        btnAddMode.textContent = "+ Marcar casa manual";
+        btnAddMode.className = "inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-300 bg-white text-slate-700";
+      }
+    });
+
+    btnMultiMode.addEventListener("click", () => {
+      multiSelectMode = !multiSelectMode;
+      if (multiSelectMode) {
+        addManualMode = false;
+        btnAddMode.textContent = "+ Marcar casa manual";
+        btnAddMode.className = "inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-300 bg-white text-slate-700";
+        document.getElementById("record-panel").classList.add("hidden");
+        selectedId = null;
+        btnMultiMode.textContent = "Sair da seleção";
+        btnMultiMode.className = "inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-indigo-600 text-white";
+      } else {
+        btnMultiMode.textContent = "Seleção múltipla";
+        btnMultiMode.className = "inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border border-indigo-300 bg-indigo-50 text-indigo-800";
+        clearMultiSelection();
+      }
+      updateBulkBar();
+    });
+
+    document.getElementById("btn-bulk-clear").addEventListener("click", clearMultiSelection);
+
+    document.querySelectorAll(".bulk-apply-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        if (multiSelectedIds.size === 0) return;
+        const status = btn.getAttribute("data-bulk-status");
+        const count = multiSelectedIds.size;
+        multiSelectedIds.forEach(id => {
+          if (status === "unvisited") {
+            const layer = buildingLayers.get(id);
+            delete records[id];
+            photosByRecord.delete(id);
+            saveRecordPhotosDb(id, []).catch(() => {});
+            if (id.startsWith("manual-") && layer) {
+              manualGroup.removeLayer(layer);
+              buildingLayers.delete(id);
+            } else if (layer) {
+              styleLayerByRecord(id, layer);
+            }
+            return;
+          }
+          const prev = records[id] || {};
+          const meta = multiSelectedMeta.get(id) || {};
+          const resetAnimals = status === "non_residential" || status === "no_animals";
+          records[id] = {
+            ...prev, id,
+            source: prev.source || meta.source || (id.startsWith("osm-") ? "osm" : "manual"),
+            status,
+            dogs: resetAnimals ? 0 : (Number(prev.dogs) || 0),
+            cats: resetAnimals ? 0 : (Number(prev.cats) || 0),
+            workDate: prev.workDate || (activeSession && activeSession.date) || getTodayIsoDate(),
+            locality: prev.locality || (activeSession && activeSession.locality) || "",
+            ref: prev.ref !== undefined ? prev.ref : (meta.ref || ""),
+            notes: prev.notes || "",
+            lat: typeof prev.lat === "number" ? prev.lat : meta.lat,
+            lng: typeof prev.lng === "number" ? prev.lng : meta.lng,
+            geom: prev.geom || (status !== "unvisited" ? captureLayerGeoJson(buildingLayers.get(id)) : null) || undefined,
+            autoDetected: false,
+            updatedAt: new Date().toISOString()
+          };
+        });
+        saveRecordsToStorage();
+        updateFieldHeader();
+        clearMultiSelection();
+        showFeedback(`${count} imóvel(is) atualizado(s) em lote.`, "success");
+      });
+    });
+
+    map.on("click", (e) => {
+      if (!addManualMode) return;
+      manualCounter += 1;
+      const id = `manual-${manualCounter}`;
+      addManualMode = false;
+      btnAddMode.textContent = "+ Marcar casa manual";
+      btnAddMode.className = "inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-300 bg-white text-slate-700";
+      openRecordPanel(id, e.latlng.lat, e.latlng.lng, "manual", `Casa ${manualCounter}`);
+    });
+
+    // GPS persistente
+    const btnGps = document.getElementById("btn-gps");
+    btnGps.addEventListener("click", () => {
+      if (gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(gpsWatchId);
+        gpsWatchId = null;
+        btnGps.textContent = "Iniciar GPS";
+        btnGps.className = "inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-800 text-white";
+        return;
+      }
+      if (!navigator.geolocation) { showFeedback("GPS não suportado neste navegador.", "error"); return; }
+      btnGps.textContent = "Pausar GPS";
+      btnGps.className = "inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-emerald-600 text-white";
+      gpsWatchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          gpsCoords.push([pos.coords.latitude, pos.coords.longitude]);
+          gpsPathLine.setLatLngs(gpsCoords);
+          saveGpsToStorage();
+          if (!gpsMarker) {
+            gpsMarker = L.circleMarker([pos.coords.latitude, pos.coords.longitude], { radius: 7, color: "#1d4ed8", fillColor: "#3b82f6", fillOpacity: 1, weight: 3 }).addTo(map);
+            map.setView([pos.coords.latitude, pos.coords.longitude], Math.max(map.getZoom(), 17));
+          } else {
+            gpsMarker.setLatLng([pos.coords.latitude, pos.coords.longitude]);
+          }
+        },
+        (err) => {
+          gpsWatchId = null;
+          btnGps.textContent = "Iniciar GPS";
+          btnGps.className = "inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-800 text-white";
+          showFeedback("Erro de GPS: " + err.message, "warn");
+        },
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+      );
+    });
+
+    // Configurações (Município, GeoJSON, Backup, Limpeza)
+    document.getElementById("btn-search-municipality").addEventListener("click", searchMunicipalityBrazil);
+    document.getElementById("btn-load-municipality").addEventListener("click", () => loadFullMunicipality(activeMunicipality));
+    document.getElementById("btn-load-viewport").addEventListener("click", loadVisibleArea);
+
+    document.getElementById("btn-export-geojson").addEventListener("click", () => {
+      const entries = getManualEntries().filter(r => typeof r.lat === "number" && typeof r.lng === "number");
+      const features = entries.map(r => ({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [r.lng, r.lat] },
+        properties: { id: r.id, data: r.workDate || "", localidade: r.locality || "", nome: r.ref || "", caes: r.dogs || 0, gatos: r.cats || 0 }
+      }));
+      if (gpsCoords.length >= 2) {
+        features.push({ type: "Feature", geometry: { type: "LineString", coordinates: gpsCoords.map(c => [c[1], c[0]]) }, properties: { tipo: "rota_gps" } });
+      }
+      if (features.length === 0) { showFeedback("Sem dados para exportar.", "warn"); return; }
+      triggerDownload(`vacinapet_${slugify(activeMunicipality.name)}.geojson`, JSON.stringify({ type: "FeatureCollection", features }, null, 2), "application/geo+json");
+    });
+
+    document.getElementById("btn-export-backup").addEventListener("click", () => {
+      triggerDownload(`vacinapet_backup_${getTodayIsoDate()}.json`, JSON.stringify({ app: "VacinaPet Campo", exportedAt: new Date().toISOString(), records, gpsCoords }, null, 2), "application/json");
+      showFeedback("Backup JSON salvo.", "success");
+    });
+
+    function sanitizeRestoredRecord(id, raw) {
+      if (typeof id !== "string" || !id || id.length > 80 || ["__proto__", "constructor", "prototype"].includes(id)) return null;
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+      const allowed = new Set(["unvisited", "vaccinated", "no_animals", "refused", "non_residential"]);
+      return {
+        id,
+        source: raw.source === "manual" ? "manual" : "osm",
+        status: allowed.has(raw.status) ? raw.status : "unvisited",
+        dogs: Number.isInteger(raw.dogs) && raw.dogs >= 0 && raw.dogs <= 500 ? raw.dogs : 0,
+        cats: Number.isInteger(raw.cats) && raw.cats >= 0 && raw.cats <= 500 ? raw.cats : 0,
+        workDate: typeof raw.workDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.workDate) ? raw.workDate : "",
+        locality: typeof raw.locality === "string" ? raw.locality.slice(0, 120) : "",
+        ref: typeof raw.ref === "string" ? raw.ref.slice(0, 120) : "",
+        notes: typeof raw.notes === "string" ? raw.notes.slice(0, 300) : "",
+        lat: typeof raw.lat === "number" && Number.isFinite(raw.lat) ? raw.lat : undefined,
+        lng: typeof raw.lng === "number" && Number.isFinite(raw.lng) ? raw.lng : undefined,
+        autoDetected: Boolean(raw.autoDetected),
+        updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt.slice(0, 40) : new Date().toISOString()
+      };
+    }
+
+    document.getElementById("input-restore-backup").addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(String(reader.result || "{}"));
+          if (data.records && typeof data.records === "object" && !Array.isArray(data.records)) {
+            const clean = {};
+            for (const [k, v] of Object.entries(data.records)) {
+              const s = sanitizeRestoredRecord(k, v);
+              if (s) clean[k] = s;
+            }
+            records = clean;
+            saveRecordsToStorage();
+          }
+          if (Array.isArray(data.gpsCoords)) {
+            gpsCoords = data.gpsCoords.filter(pt => Array.isArray(pt) && pt.length === 2 && Number.isFinite(pt[0]) && Number.isFinite(pt[1])).slice(0, 50000);
+            gpsPathLine.setLatLngs(gpsCoords);
+            saveGpsToStorage();
+          }
+          manualGroup.clearLayers();
+          Object.values(records).forEach(r => { if (r.source === "manual" && typeof r.lat === "number") createManualMarker(r); });
+          buildingLayers.forEach((l, id) => styleLayerByRecord(id, l));
+          renderHomeScreen();
+          showFeedback("Backup restaurado.", "success");
+        } catch (err) {
+          showFeedback("Arquivo de backup inválido.", "error");
+        }
+        e.target.value = "";
+      };
+      reader.readAsText(file);
+    });
+
+    document.getElementById("btn-clear-gps").addEventListener("click", (e) => {
+      requireTwoClickConfirm(e.currentTarget, "clear-gps", "Confirmar?", "Limpar rota GPS", () => {
+        gpsCoords = [];
+        gpsPathLine.setLatLngs([]);
+        saveGpsToStorage();
+        showFeedback("Rota GPS limpa.", "info");
+      });
+    });
+
+    document.getElementById("btn-clear-cache").addEventListener("click", (e) => {
+      requireTwoClickConfirm(e.currentTarget, "clear-cache", "Confirmar?", "Apagar cache offline", async () => {
+        await clearOsmCache();
+        showFeedback("Cache offline apagado.", "info");
+      });
+    });
+
+    document.getElementById("btn-wipe-records").addEventListener("click", (e) => {
+      requireTwoClickConfirm(e.currentTarget, "wipe-records", "Confirmar TUDO?", "Apagar todos os registros", () => {
+        records = {};
+        photosByRecord.clear();
+        clearAllRecordPhotosDb();
+        saveRecordsToStorage();
+        saveActiveSession(null);
+        manualGroup.clearLayers();
+        buildingLayers.forEach((l, id) => { if (id.startsWith("manual-")) buildingLayers.delete(id); else styleLayerByRecord(id, l); });
+        renderHomeScreen();
+        showFeedback("Todos os registros foram apagados.", "info");
+      });
+    });
+
+    map.on("zoomend", () => {
+      document.getElementById("zoom-indicator").textContent = "Zoom: " + map.getZoom();
+      updateLayerVisibilityByZoom();
+    });
+    map.on("moveend", updateLocalityLabelsByZoom);
+
+    // 11b. Camadas de mapas externos (KMZ, KML, GeoJSON, GPX, CSV) salvas offline
+    let customLayersMeta = []; // [{ id, name, format, color, visible, featureCount, geojson }]
+    const customLayerInstances = new Map(); // id -> L.GeoJSON
+
+    async function saveCustomLayerDb(layerObj) {
+      const db = await openOfflineDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_CUSTOM_STORE, "readwrite");
+        tx.objectStore(IDB_CUSTOM_STORE).put(layerObj);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function getAllCustomLayersDb() {
+      try {
+        const db = await openOfflineDb();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_CUSTOM_STORE, "readonly");
+          const req = tx.objectStore(IDB_CUSTOM_STORE).getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+      } catch (e) {
+        return [];
+      }
+    }
+
+    async function deleteCustomLayerDb(id) {
+      const db = await openOfflineDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_CUSTOM_STORE, "readwrite");
+        tx.objectStore(IDB_CUSTOM_STORE).delete(id);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    function parseCoordTriples(text) {
+      return String(text || "")
+        .trim()
+        .split(/\s+/)
+        .map(tok => tok.split(",").map(Number))
+        .filter(p => p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]))
+        .map(p => [p[0], p[1]]);
+    }
+
+    function parseKmlToGeoJson(kmlText) {
+      const doc = new DOMParser().parseFromString(kmlText, "text/xml");
+      const placemarks = [...doc.getElementsByTagName("Placemark")];
+      const features = [];
+
+      placemarks.forEach(pm => {
+        const nameEl = pm.getElementsByTagName("name")[0];
+        const descEl = pm.getElementsByTagName("description")[0];
+        const name = nameEl ? nameEl.textContent.trim() : "";
+        const desc = descEl ? descEl.textContent.trim() : "";
+        const props = { name, description: desc };
+
+        const points = pm.getElementsByTagName("Point");
+        for (const pt of points) {
+          const c = pt.getElementsByTagName("coordinates")[0];
+          const coords = c ? parseCoordTriples(c.textContent) : [];
+          if (coords.length > 0) {
+            features.push({ type: "Feature", geometry: { type: "Point", coordinates: coords[0] }, properties: props });
+          }
+        }
+
+        const lines = pm.getElementsByTagName("LineString");
+        for (const ln of lines) {
+          const c = ln.getElementsByTagName("coordinates")[0];
+          const coords = c ? parseCoordTriples(c.textContent) : [];
+          if (coords.length >= 2) {
+            features.push({ type: "Feature", geometry: { type: "LineString", coordinates: coords }, properties: props });
+          }
+        }
+
+        const polys = pm.getElementsByTagName("Polygon");
+        for (const pg of polys) {
+          const outer = pg.getElementsByTagName("outerBoundaryIs")[0] || pg;
+          const c = outer.getElementsByTagName("coordinates")[0];
+          const coords = c ? parseCoordTriples(c.textContent) : [];
+          if (coords.length >= 3) {
+            const first = coords[0], last = coords[coords.length - 1];
+            if (first[0] !== last[0] || first[1] !== last[1]) coords.push(first);
+            features.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [coords] }, properties: props });
+          }
+        }
+      });
+
+      return { type: "FeatureCollection", features };
+    }
+
+    function parseGpxToGeoJson(gpxText) {
+      const doc = new DOMParser().parseFromString(gpxText, "text/xml");
+      const features = [];
+
+      for (const wpt of doc.getElementsByTagName("wpt")) {
+        const lat = Number(wpt.getAttribute("lat"));
+        const lon = Number(wpt.getAttribute("lon"));
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+        const name = (wpt.getElementsByTagName("name")[0] || {}).textContent || "";
+        const desc = (wpt.getElementsByTagName("desc")[0] || {}).textContent || "";
+        features.push({ type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties: { name: name.trim(), description: desc.trim() } });
+      }
+
+      for (const trk of doc.getElementsByTagName("trk")) {
+        const name = (trk.getElementsByTagName("name")[0] || {}).textContent || "";
+        const desc = (trk.getElementsByTagName("desc")[0] || {}).textContent || "";
+        for (const seg of trk.getElementsByTagName("trkseg")) {
+          const coords = [...seg.getElementsByTagName("trkpt")]
+            .map(pt => [Number(pt.getAttribute("lon")), Number(pt.getAttribute("lat"))])
+            .filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+          if (coords.length >= 2) {
+            features.push({ type: "Feature", geometry: { type: "LineString", coordinates: coords }, properties: { name: name.trim(), description: desc.trim() } });
+          }
+        }
+      }
+
+      for (const rte of doc.getElementsByTagName("rte")) {
+        const name = (rte.getElementsByTagName("name")[0] || {}).textContent || "";
+        const coords = [...rte.getElementsByTagName("rtept")]
+          .map(pt => [Number(pt.getAttribute("lon")), Number(pt.getAttribute("lat"))])
+          .filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+        if (coords.length >= 2) {
+          features.push({ type: "Feature", geometry: { type: "LineString", coordinates: coords }, properties: { name: name.trim(), description: "" } });
+        }
+      }
+
+      return { type: "FeatureCollection", features };
+    }
+
+    function splitCsvLine(line, delim) {
+      const out = [];
+      let cur = "";
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === delim && !inQuotes) {
+          out.push(cur.trim());
+          cur = "";
+        } else {
+          cur += ch;
+        }
+      }
+      out.push(cur.trim());
+      return out;
+    }
+
+    function parseWktRing(ringText) {
+      const coords = [];
+      const pairs = ringText.split(",");
+      for (const pair of pairs) {
+        const parts = pair.trim().split(/\s+/);
+        if (parts.length < 2) continue;
+        const lon = Number(parts[0]);
+        const lat = Number(parts[1]);
+        if (Number.isFinite(lon) && Number.isFinite(lat)) coords.push([lon, lat]);
+      }
+      return coords.length >= 4 ? coords : null;
+    }
+
+    function parseWktToGeoJsonGeometry(rawWkt) {
+      const wkt = String(rawWkt || "").trim();
+      const upper = wkt.toUpperCase();
+      if (upper.startsWith("POLYGON")) {
+        const start = wkt.indexOf("(");
+        const end = wkt.lastIndexOf(")");
+        if (start === -1 || end <= start) return null;
+        const inner = wkt.slice(start + 1, end).trim();
+        const ringMatches = inner.match(/\([^()]+\)/g) || [];
+        const rings = ringMatches.map(r => parseWktRing(r.slice(1, -1))).filter(Boolean);
+        return rings.length > 0 ? { type: "Polygon", coordinates: rings } : null;
+      }
+      if (upper.startsWith("MULTIPOLYGON")) {
+        const start = wkt.indexOf("(");
+        const end = wkt.lastIndexOf(")");
+        if (start === -1 || end <= start) return null;
+        const inner = wkt.slice(start + 1, end).trim();
+        const polyChunks = inner.split(/\)\s*\)\s*,\s*\(\s*\(/);
+        const polygons = [];
+        for (const chunk of polyChunks) {
+          const cleaned = chunk.replace(/^\s*\(+/, "").replace(/\)+\s*$/, "");
+          const rings = cleaned.split(/\)\s*,\s*\(/).map(parseWktRing).filter(Boolean);
+          if (rings.length > 0) polygons.push(rings);
+        }
+        return polygons.length > 0 ? { type: "MultiPolygon", coordinates: polygons } : null;
+      }
+      if (upper.startsWith("POINT")) {
+        const m = wkt.match(/\(\s*(-?[\d.]+)\s+(-?[\d.]+)\s*\)/);
+        if (!m) return null;
+        const lon = Number(m[1]), lat = Number(m[2]);
+        return (Number.isFinite(lon) && Number.isFinite(lat)) ? { type: "Point", coordinates: [lon, lat] } : null;
+      }
+      return null;
+    }
+
+    function parseCsvToGeoJson(csvText) {
+      const clean = String(csvText || "").replace(/^\uFEFF/, "").trim();
+      const lines = clean.split(/\r?\n/).filter(l => l.trim().length > 0);
+      if (lines.length < 2) return { type: "FeatureCollection", features: [] };
+
+      const delim = (lines[0].split(";").length > lines[0].split(",").length) ? ";" : ",";
+      const headers = splitCsvLine(lines[0], delim).map(h => h.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
+
+      const latIdx = headers.findIndex(h => ["lat", "latitude", "y"].includes(h));
+      const lonIdx = headers.findIndex(h => ["lon", "lng", "longitude", "long", "x"].includes(h));
+      const wktIdx = headers.findIndex(h => ["geometry", "wkt", "geom", "polygon"].includes(h));
+      const confIdx = headers.findIndex(h => ["confidence", "confianca"].includes(h));
+      const areaIdx = headers.findIndex(h => ["area_in_meters", "area"].includes(h));
+      const plusIdx = headers.findIndex(h => ["full_plus_code", "plus_code"].includes(h));
+      const nameIdx = headers.findIndex(h => ["name", "nome", "titulo", "local", "localidade", "ref"].includes(h));
+      const descIdx = headers.findIndex(h => ["desc", "description", "descricao", "obs", "observacao", "nota", "notas"].includes(h));
+
+      if (wktIdx === -1 && (latIdx === -1 || lonIdx === -1)) {
+        throw new Error("CSV precisa ter colunas de latitude/longitude (lat, lon) ou geometria WKT (Google Open Buildings v3).");
+      }
+
+      const minConfEl = document.getElementById("ob-min-conf");
+      const minConf = minConfEl ? Number(minConfEl.value) : 0.80;
+      const clipToMap = Boolean(document.getElementById("ob-clip-map") && document.getElementById("ob-clip-map").checked);
+      const mapBounds = (clipToMap && map) ? map.getBounds() : null;
+
+      const features = [];
+      for (let i = 1; i < lines.length; i++) {
+        const cols = splitCsvLine(lines[i], delim);
+        let confVal = null;
+        if (confIdx >= 0 && cols[confIdx] !== undefined && cols[confIdx] !== "") {
+          confVal = Number(String(cols[confIdx]).replace(",", "."));
+          if (Number.isFinite(confVal) && confVal < minConf) continue;
+        }
+
+        const lat = latIdx >= 0 ? Number(String(cols[latIdx] || "").replace(",", ".")) : NaN;
+        const lon = lonIdx >= 0 ? Number(String(cols[lonIdx] || "").replace(",", ".")) : NaN;
+        const hasPoint = Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+
+        if (mapBounds && hasPoint && !mapBounds.contains([lat, lon])) continue;
+
+        let geometry = null;
+        if (wktIdx >= 0 && cols[wktIdx]) {
+          geometry = parseWktToGeoJsonGeometry(cols[wktIdx]);
+        }
+        if (!geometry && hasPoint) {
+          geometry = { type: "Point", coordinates: [lon, lat] };
+        }
+        if (!geometry) continue;
+
+        if (mapBounds && !hasPoint && geometry.type === "Polygon" && geometry.coordinates[0] && geometry.coordinates[0][0]) {
+          const [gLon, gLat] = geometry.coordinates[0][0];
+          if (!mapBounds.contains([gLat, gLon])) continue;
+        }
+
+        const isOb = confIdx >= 0 || plusIdx >= 0 || wktIdx >= 0;
+        const areaStr = areaIdx >= 0 && cols[areaIdx] ? `${Number(cols[areaIdx]).toFixed(1)} m²` : "";
+        const confStr = Number.isFinite(confVal) ? `conf. ${(confVal * 100).toFixed(0)}%` : "";
+        const plusStr = plusIdx >= 0 && cols[plusIdx] ? `Plus Code: ${cols[plusIdx]}` : "";
+        const autoDesc = [areaStr, confStr, plusStr].filter(Boolean).join(" · ");
+
+        features.push({
+          type: "Feature",
+          geometry,
+          properties: {
+            name: nameIdx >= 0 && cols[nameIdx] ? cols[nameIdx] : (isOb ? "Edificação (Google Open Buildings)" : ""),
+            description: descIdx >= 0 && cols[descIdx] ? cols[descIdx] : autoDesc
+          }
+        });
+      }
+      return { type: "FeatureCollection", features };
+    }
+
+    async function parseUploadedMapFile(file) {
+      const ext = (file.name.split(".").pop() || "").toLowerCase();
+      if (ext === "kmz") {
+        if (typeof JSZip === "undefined") throw new Error("Biblioteca JSZip não carregada (verifique sua conexão ao abrir pela primeira vez).");
+        const buf = await file.arrayBuffer();
+        const zip = await JSZip.loadAsync(buf);
+        const kmlNames = Object.keys(zip.files).filter(n => n.toLowerCase().endsWith(".kml"));
+        if (kmlNames.length === 0) throw new Error("Nenhum arquivo .kml encontrado dentro do .kmz.");
+        const allFeatures = [];
+        for (const kn of kmlNames) {
+          const text = await zip.files[kn].async("string");
+          const gj = parseKmlToGeoJson(text);
+          allFeatures.push(...(gj.features || []));
+        }
+        return { format: "KMZ", geojson: { type: "FeatureCollection", features: allFeatures } };
+      }
+      const text = await file.text();
+      if (ext === "kml") return { format: "KML", geojson: parseKmlToGeoJson(text) };
+      if (ext === "gpx") return { format: "GPX", geojson: parseGpxToGeoJson(text) };
+      if (ext === "csv") return { format: "CSV", geojson: parseCsvToGeoJson(text) };
+      if (ext === "geojson" || ext === "json") {
+        const parsed = JSON.parse(text);
+        if (parsed.type === "FeatureCollection" && Array.isArray(parsed.features)) return { format: "GeoJSON", geojson: parsed };
+        if (parsed.type === "Feature" && parsed.geometry) return { format: "GeoJSON", geojson: { type: "FeatureCollection", features: [parsed] } };
+        if (parsed.type && parsed.coordinates) return { format: "GeoJSON", geojson: { type: "FeatureCollection", features: [{ type: "Feature", geometry: parsed, properties: {} }] } };
+        throw new Error("Arquivo JSON não está em formato GeoJSON válido.");
+      }
+      throw new Error(`Formato .${ext} não suportado. Use KMZ, KML, GeoJSON, GPX ou CSV.`);
+    }
+
+    function stripHtmlToText(raw) {
+      const div = document.createElement("div");
+      div.innerHTML = String(raw || "");
+      return (div.textContent || div.innerText || "").trim();
+    }
+
+    function hasPolygonFeatures(geojson) {
+      if (!geojson || !Array.isArray(geojson.features)) return false;
+      return geojson.features.some(f => f && f.geometry && (f.geometry.type === "Polygon" || f.geometry.type === "MultiPolygon"));
+    }
+
+    function cleanupCustomLayerBuildingRefs(layerId) {
+      const prefix = "ext:" + layerId + ":";
+      for (const key of [...buildingLayers.keys()]) {
+        if (key.startsWith(prefix)) buildingLayers.delete(key);
+      }
+      const inst = customLayerInstances.get(layerId);
+      if (inst && inst._vacinaBuildingIds) {
+        inst._vacinaBuildingIds.forEach(fid => buildingLayers.delete(fid));
+      }
+    }
+
+    function getExternalFeatureId(layerObj, feature, idx) {
+      const p = (feature && feature.properties) || {};
+      const plusCode = p.full_plus_code || p.plus_code || "";
+      if (plusCode && String(plusCode).trim().length >= 6) {
+        return "ob:" + String(plusCode).trim();
+      }
+      return "ext:" + layerObj.id + ":" + idx;
+    }
+
+    function mountCustomLayerOnMap(layerObj) {
+      if (customLayerInstances.has(layerObj.id)) {
+        cleanupCustomLayerBuildingRefs(layerObj.id);
+        customLayersGroup.removeLayer(customLayerInstances.get(layerObj.id));
+        customLayerInstances.delete(layerObj.id);
+      }
+      if (!layerObj.visible) return;
+
+      const treatAsBuildings = layerObj.asBuildings !== false && hasPolygonFeatures(layerObj.geojson);
+      const registeredIds = [];
+      let featCounter = 0;
+
+      const geoLayer = L.geoJSON(layerObj.geojson, {
+        renderer: canvasRenderer,
+        style: (feature) => {
+          const isPoly = feature && feature.geometry && (feature.geometry.type === "Polygon" || feature.geometry.type === "MultiPolygon");
+          if (treatAsBuildings && isPoly) {
+            return {
+              color: STATUS_META.unvisited.color,
+              fillColor: STATUS_META.unvisited.fill,
+              weight: 1.2,
+              opacity: 1,
+              fillOpacity: 0.45
+            };
+          }
+          return {
+            color: layerObj.color,
+            weight: 2.8,
+            opacity: 0.9,
+            fillColor: layerObj.color,
+            fillOpacity: 0.2
+          };
+        },
+        pointToLayer: (feature, latlng) => L.circleMarker(latlng, {
+          radius: 6,
+          color: "#ffffff",
+          weight: 1.5,
+          fillColor: layerObj.color,
+          fillOpacity: 0.95
+        }),
+        onEachFeature: (feature, l) => {
+          const idx = featCounter++;
+          const isPoly = feature && feature.geometry && (feature.geometry.type === "Polygon" || feature.geometry.type === "MultiPolygon");
+          const p = feature.properties || {};
+
+          if (treatAsBuildings && isPoly) {
+            const fid = getExternalFeatureId(layerObj, feature, idx);
+            registeredIds.push(fid);
+            buildingLayers.set(fid, l);
+            styleLayerByRecord(fid, l);
+
+            const defaultRef = p.name || p.nome || p.title || "";
+            l.on("click", () => {
+              if (addManualMode) return;
+              const center = l.getBounds ? l.getBounds().getCenter() : { lat: 0, lng: 0 };
+              if (multiSelectMode) {
+                toggleMultiSelect(fid, center.lat, center.lng, "ext", defaultRef);
+                return;
+              }
+              openRecordPanel(fid, center.lat, center.lng, "ext", defaultRef);
+            });
+            return;
+          }
+
+          const title = p.name || p.nome || p.title || layerObj.name;
+          const desc = p.description || p.descricao || p.desc || p.notes || p.observacao || "";
+          const safeTitle = escapeHtml(stripHtmlToText(title).slice(0, 120));
+          const safeDesc = escapeHtml(stripHtmlToText(desc).slice(0, 400));
+          const popupHtml = `<div style="font-size:12px;max-width:220px;"><strong>${safeTitle}</strong>${safeDesc ? `<div style="margin-top:4px;color:#475569;">${safeDesc}</div>` : ""}<div style="margin-top:4px;font-size:10px;color:#64748b;">Camada: ${escapeHtml(layerObj.name)}</div></div>`;
+          l.bindPopup(popupHtml);
+        }
+      });
+
+      geoLayer._vacinaBuildingIds = registeredIds;
+      geoLayer.addTo(customLayersGroup);
+      customLayerInstances.set(layerObj.id, geoLayer);
+    }
+
+    function renderCustomLayersList() {
+      const container = document.getElementById("custom-layers-list");
+      if (customLayersMeta.length === 0) {
+        container.innerHTML = "Nenhuma camada externa adicionada ainda.";
+        return;
+      }
+
+      container.innerHTML = customLayersMeta.map(layer => {
+        const canBeBuildings = hasPolygonFeatures(layer.geojson);
+        const asBuildings = canBeBuildings && layer.asBuildings !== false;
+        return `
+        <div class="flex flex-wrap items-center justify-between gap-2 py-2 border-b border-slate-100 last:border-b-0">
+          <div class="flex flex-wrap items-center gap-2 min-w-0">
+            <label class="flex items-center gap-2 min-w-0 cursor-pointer">
+              <input type="checkbox" data-toggle-layer="${escapeHtml(layer.id)}" ${layer.visible ? "checked" : ""}
+                class="w-4 h-4 rounded accent-teal-600" />
+              <span class="w-3 h-3 rounded-full shrink-0" style="background:${escapeHtml(asBuildings ? STATUS_META.unvisited.color : layer.color)}"></span>
+              <span class="font-semibold text-slate-800 truncate">${escapeHtml(layer.name)}</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${escapeHtml(layer.format)}</span>
+              <span class="text-[11px] text-slate-500">${layer.featureCount} item(ns)</span>
+            </label>
+            ${canBeBuildings ? `
+            <label class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border border-teal-200 bg-teal-50 text-teal-800 cursor-pointer">
+              <input type="checkbox" data-buildings-layer="${escapeHtml(layer.id)}" ${asBuildings ? "checked" : ""}
+                class="w-3.5 h-3.5 rounded accent-teal-600" />
+              <span>Imóveis clicáveis</span>
+            </label>` : ""}
+          </div>
+          <div class="flex gap-1.5">
+            <button type="button" data-zoom-layer="${escapeHtml(layer.id)}"
+              class="px-2 py-1 text-[11px] font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100">
+              Ir para
+            </button>
+            <button type="button" data-del-layer="${escapeHtml(layer.id)}"
+              class="px-2 py-1 text-[11px] font-medium rounded-lg border border-rose-300 text-rose-700 hover:bg-rose-50">
+              Excluir
+            </button>
+          </div>
+        </div>
+      `;
+      }).join("");
+
+      container.querySelectorAll("[data-toggle-layer]").forEach(chk => {
+        chk.addEventListener("change", async () => {
+          const id = chk.getAttribute("data-toggle-layer");
+          const item = customLayersMeta.find(l => l.id === id);
+          if (!item) return;
+          item.visible = chk.checked;
+          mountCustomLayerOnMap(item);
+          await saveCustomLayerDb(item);
+        });
+      });
+
+      container.querySelectorAll("[data-buildings-layer]").forEach(chk => {
+        chk.addEventListener("change", async () => {
+          const id = chk.getAttribute("data-buildings-layer");
+          const item = customLayersMeta.find(l => l.id === id);
+          if (!item) return;
+          item.asBuildings = chk.checked;
+          mountCustomLayerOnMap(item);
+          renderCustomLayersList();
+          await saveCustomLayerDb(item);
+          showFeedback(
+            item.asBuildings
+              ? `Polígonos de "${item.name}" agora funcionam como imóveis clicáveis.`
+              : `"${item.name}" voltou ao modo guia visual.`,
+            "info"
+          );
+        });
+      });
+
+      container.querySelectorAll("[data-zoom-layer]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-zoom-layer");
+          const inst = customLayerInstances.get(id);
+          if (!inst) {
+            showFeedback("Ative a camada primeiro para navegar até ela.", "warn");
+            return;
+          }
+          const bounds = inst.getBounds();
+          if (bounds && bounds.isValid()) {
+            showView("field");
+            setTimeout(() => map.fitBounds(bounds, { padding: [24, 24] }), 120);
+          }
+        });
+      });
+
+      container.querySelectorAll("[data-del-layer]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-del-layer");
+          requireTwoClickConfirm(btn, "del-layer-" + id, "Confirmar?", "Excluir", async () => {
+            await deleteCustomLayerDb(id);
+            if (customLayerInstances.has(id)) {
+              cleanupCustomLayerBuildingRefs(id);
+              customLayersGroup.removeLayer(customLayerInstances.get(id));
+              customLayerInstances.delete(id);
+            }
+            customLayersMeta = customLayersMeta.filter(l => l.id !== id);
+            renderCustomLayersList();
+            showFeedback("Camada externa removida.", "info");
+          });
+        });
+      });
+    }
+
+    document.getElementById("input-custom-map").addEventListener("change", async (e) => {
+      const files = [...(e.target.files || [])];
+      if (files.length === 0) return;
+
+      for (const file of files) {
+        try {
+          const { format, geojson } = await parseUploadedMapFile(file);
+          const count = (geojson.features || []).length;
+          if (count === 0) {
+            showFeedback(`O arquivo "${file.name}" não contém pontos, linhas ou polígonos válidos.`, "warn");
+            continue;
+          }
+          const color = CUSTOM_LAYER_COLORS[customLayersMeta.length % CUSTOM_LAYER_COLORS.length];
+          const hasPolys = hasPolygonFeatures(geojson);
+          const layerObj = {
+            id: "layer-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
+            name: file.name.slice(0, 80),
+            format,
+            color,
+            visible: true,
+            asBuildings: hasPolys,
+            featureCount: count,
+            geojson
+          };
+          await saveCustomLayerDb(layerObj);
+          customLayersMeta.push(layerObj);
+          mountCustomLayerOnMap(layerObj);
+          renderCustomLayersList();
+          showFeedback(
+            hasPolys
+              ? `Camada "${file.name}" (${format}) salva offline com ${count} item(ns). Polígonos ativados como imóveis clicáveis.`
+              : `Camada "${file.name}" (${format}) adicionada e salva offline com ${count} item(ns).`,
+            "success"
+          );
+        } catch (err) {
+          showFeedback(`Erro ao ler "${file.name}": ${err.message}`, "error");
+        }
+      }
+      e.target.value = "";
+    });
+
+    document.getElementById("btn-copy-colab-ob").addEventListener("click", async () => {
+      const muni = (activeMunicipality && activeMunicipality.name) ? activeMunicipality.name : "São José de Piranhas, PB";
+      const minConf = document.getElementById("ob-min-conf").value || "0.80";
+      const colabScript = `# Recortar Google Open Buildings v3 para: ${muni}
+# Cole este código em uma célula do Google Colab (https://colab.research.google.com)
+!pip install -q osmnx geopandas shapely
+
+import os, subprocess
+import geopandas as gpd
+import pandas as pd
+from shapely import wkt
+from shapely.geometry import mapping
+import osmnx as ox
+from google.colab import files
+
+MUNICIPIO = "${muni}, Brasil"
+CONFIANCA_MINIMA = ${minConf}
+
+# 1) Limite oficial do município via OpenStreetMap
+area = ox.geocode_to_gdf(MUNICIPIO)
+minx, miny, maxx, maxy = area.total_bounds
+print("Bounds:", minx, miny, maxx, maxy)
+
+# 2) Baixa o índice de células S2 (Google Open Buildings v3)
+!wget -q https://sites.research.google/open-buildings/tiles.geojson -O tiles.geojson || wget -q https://openbuildings-public-dot-gweb-research.uw.r.appspot.com/public/tiles.geojson -O tiles.geojson
+tiles = gpd.read_file("tiles.geojson")
+alvos = tiles[tiles.intersects(area.geometry.iloc[0])]
+print("Células S2 encontradas:", len(alvos))
+
+# 3) Baixa e filtra apenas os edifícios dentro do município
+partes = []
+for idx, row in alvos.iterrows():
+    url = row["tile_url"]
+    gz_name = f"tile_{idx}.csv.gz"
+    !wget -q "{url}" -O "{gz_name}"
+    for chunk in pd.read_csv(gz_name, compression="gzip", chunksize=250_000):
+        sub = chunk[
+            (chunk["confidence"] >= CONFIANCA_MINIMA) &
+            (chunk["longitude"] >= minx) & (chunk["longitude"] <= maxx) &
+            (chunk["latitude"] >= miny) & (chunk["latitude"] <= maxy)
+        ]
+        if len(sub):
+            partes.append(sub[["latitude", "longitude", "area_in_meters", "confidence", "full_plus_code", "geometry"]])
+    os.remove(gz_name)
+
+df = pd.concat(partes, ignore_index=True)
+gdf = gpd.GeoDataFrame(df, geometry=df["geometry"].apply(wkt.loads), crs="EPSG:4326")
+gdf = gdf[gdf.within(area.geometry.iloc[0])]
+print("Total de edificações recortadas:", len(gdf))
+
+out_name = "google_open_buildings_municipio.geojson"
+gdf.to_file(out_name, driver="GeoJSON")
+files.download(out_name)`;
+
+      try {
+        await navigator.clipboard.writeText(colabScript);
+        showFeedback(`Script Colab copiado para "${muni}" (confiança ≥ ${minConf}). Cole no Google Colab para gerar o GeoJSON.`, "success");
+      } catch (err) {
+        const ta = document.createElement("textarea");
+        ta.value = colabScript;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        showFeedback(`Script Colab copiado para "${muni}" (confiança ≥ ${minConf}).`, "success");
+      }
+    });
+
+    // 11c. Preferências e customização do aplicativo
+    function applyUserPrefs() {
+      const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      const useDark = userPrefs.theme === "dark" || (userPrefs.theme === "auto" && prefersDark);
+      document.body.classList.toggle("theme-dark", useDark);
+      document.body.classList.toggle("font-large", userPrefs.fontSize === "large");
+      document.body.classList.toggle("map-tall", userPrefs.mapHeight === "tall");
+      if (gpsPathLine) gpsPathLine.setStyle({ color: userPrefs.gpsColor || "#2563eb" });
+      buildingLayers.forEach((l, id) => styleLayerByRecord(id, l));
+      if (typeof refreshRegisteredLayer === "function") refreshRegisteredLayer();
+      setTimeout(() => map.invalidateSize(), 80);
+    }
+
+    function syncPrefsInputs() {
+      document.getElementById("pref-theme").value = userPrefs.theme;
+      document.getElementById("pref-font-size").value = userPrefs.fontSize;
+      document.getElementById("pref-map-height").value = userPrefs.mapHeight;
+      document.getElementById("pref-gps-color").value = userPrefs.gpsColor;
+      document.getElementById("pref-agent-name").value = userPrefs.agentName || "";
+      document.getElementById("pref-campaign-name").value = userPrefs.campaignName || "";
+      document.getElementById("pref-hide-nonres").checked = Boolean(userPrefs.hideNonRes);
+    }
+
+    [
+      ["pref-theme", "theme", "change", v => v],
+      ["pref-font-size", "fontSize", "change", v => v],
+      ["pref-map-height", "mapHeight", "change", v => v],
+      ["pref-gps-color", "gpsColor", "change", v => v],
+      ["pref-agent-name", "agentName", "input", v => v.trim().slice(0, 80)],
+      ["pref-campaign-name", "campaignName", "input", v => v.trim().slice(0, 80)]
+    ].forEach(([elId, key, evt, norm]) => {
+      document.getElementById(elId).addEventListener(evt, (e) => {
+        userPrefs[key] = norm(e.target.value);
+        saveJsonStorage(PREFS_KEY, userPrefs);
+        applyUserPrefs();
+      });
+    });
+
+    document.getElementById("pref-hide-nonres").addEventListener("change", (e) => {
+      userPrefs.hideNonRes = Boolean(e.target.checked);
+      saveJsonStorage(PREFS_KEY, userPrefs);
+      applyUserPrefs();
+    });
+
+    if (window.matchMedia) {
+      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+        if (userPrefs.theme === "auto") applyUserPrefs();
+      });
+    }
+
+    // 11d. Fotos de observação por imóvel (comprimidas em JPEG e salvas em IndexedDB)
+    let photosByRecord = new Map(); // recordId -> [dataUrl, ...]
+    let draftPhotos = [];
+    let lastReportPhotoItems = []; // [{ dataUrl, ref, locality, dateBr, notes }]
+
+    async function saveRecordPhotosDb(recordId, photos) {
+      const db = await openOfflineDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_PHOTOS_STORE, "readwrite");
+        if (!photos || photos.length === 0) {
+          tx.objectStore(IDB_PHOTOS_STORE).delete(recordId);
+        } else {
+          tx.objectStore(IDB_PHOTOS_STORE).put({ recordId, photos });
+        }
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function getAllRecordPhotosDb() {
+      try {
+        const db = await openOfflineDb();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_PHOTOS_STORE, "readonly");
+          const req = tx.objectStore(IDB_PHOTOS_STORE).getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+      } catch (e) {
+        return [];
+      }
+    }
+
+    async function clearAllRecordPhotosDb() {
+      try {
+        const db = await openOfflineDb();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_PHOTOS_STORE, "readwrite");
+          tx.objectStore(IDB_PHOTOS_STORE).clear();
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (e) {}
+    }
+
+    function compressPhotoToDataUrl(file, maxSide = 640, quality = 0.68) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("Falha ao ler imagem."));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error("Imagem inválida."));
+          img.onload = () => {
+            let w = img.width;
+            let h = img.height;
+            if (w > maxSide || h > maxSide) {
+              if (w >= h) { h = Math.round((h * maxSide) / w); w = maxSide; }
+              else { w = Math.round((w * maxSide) / h); h = maxSide; }
+            }
+            const c = document.createElement("canvas");
+            c.width = w;
+            c.height = h;
+            const ctx = c.getContext("2d");
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(c.toDataURL("image/jpeg", quality));
+          };
+          img.src = String(reader.result || "");
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function renderDraftPhotosPreview() {
+      const container = document.getElementById("record-photos-preview");
+      if (draftPhotos.length === 0) {
+        container.innerHTML = "";
+        return;
+      }
+      container.innerHTML = draftPhotos.map((url, idx) => `
+        <div class="relative w-20 h-20 rounded-lg overflow-hidden border border-slate-300 bg-white">
+          <img src="${url}" alt="Foto ${idx + 1}" class="w-full h-full object-cover" />
+          <button type="button" data-rm-photo="${idx}" aria-label="Remover foto"
+            class="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-rose-600 text-white text-xs font-bold leading-none flex items-center justify-center shadow">
+            ×
+          </button>
+        </div>
+      `).join("");
+
+      container.querySelectorAll("[data-rm-photo]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.getAttribute("data-rm-photo"));
+          draftPhotos.splice(idx, 1);
+          renderDraftPhotosPreview();
+        });
+      });
+    }
+
+    document.getElementById("input-record-photos").addEventListener("change", async (e) => {
+      const files = [...(e.target.files || [])];
+      if (files.length === 0) return;
+
+      for (const file of files) {
+        if (draftPhotos.length >= 4) {
+          showFeedback("Limite de 4 fotos por imóvel atingido.", "warn");
+          break;
+        }
+        try {
+          const dataUrl = await compressPhotoToDataUrl(file);
+          draftPhotos.push(dataUrl);
+        } catch (err) {
+          showFeedback(`Erro ao processar foto "${file.name}": ${err.message}`, "error");
+        }
+      }
+      renderDraftPhotosPreview();
+      e.target.value = "";
+    });
+
+    // 12. Inicialização
+    async function initApp() {
+      let removedUnvisited = false;
+      Object.keys(records).forEach(k => {
+        const r = records[k];
+        if (!r || ((r.status === "unvisited" || !r.status) && !((Number(r.dogs) || 0) > 0 || (Number(r.cats) || 0) > 0))) {
+          delete records[k];
+          removedUnvisited = true;
+        }
+      });
+      if (removedUnvisited) saveRecordsToStorage();
+      syncPrefsInputs();
+      applyUserPrefs();
+      setBaseMap(userPrefs.baseMap || "osm_vector");
+      updateOnlineStatus();
+      saveGpsToStorage();
+      Object.values(records).forEach(r => {
+        if (r.source === "manual" && typeof r.lat === "number" && typeof r.lng === "number") createManualMarker(r);
+      });
+      try {
+        const savedPhotos = await getAllRecordPhotosDb();
+        savedPhotos.forEach(entry => {
+          if (entry && entry.recordId && Array.isArray(entry.photos)) {
+            photosByRecord.set(entry.recordId, entry.photos);
+          }
+        });
+      } catch (e) {}
+
+      try {
+        customLayersMeta = await getAllCustomLayersDb();
+        customLayersMeta.forEach(l => mountCustomLayerOnMap(l));
+        renderCustomLayersList();
+      } catch (e) {}
+
+      renderHomeScreen();
+      updateFieldHeader();
+
+      let cached = null;
+      try { cached = await loadOsmCache(); } catch (e) {}
+      if (cached && Array.isArray(cached.elements) && cached.elements.length > 0) {
+        if (cached.municipality && cached.municipality.name) {
+          activeMunicipality = cached.municipality;
+          document.getElementById("input-municipality").value = activeMunicipality.name;
+        }
+        updateCacheBadge(cached.savedAt, cached.elements.length, activeMunicipality.name);
+        renderOsmElements(cached.elements, true);
+      } else {
+        updateCacheBadge(null, 0);
+        if (navigator.onLine) loadFullMunicipality(activeMunicipality);
+      }
+    }
+
+    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
